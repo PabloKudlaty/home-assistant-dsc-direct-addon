@@ -1,30 +1,21 @@
-# DSC Direct 2.3.0 · aplikacja dla Home Assistant OS
+# DSC Direct 2.4.0 · aplikacja Home Assistant OS
 
-Panel tylko do odczytu. Aplikacja łączy się bezpośrednio z EVL4 przez DSC TPI. Nie potrzebuje standardowej integracji Envisalink. Komponent encji DSC Direct z Marketplace 2.2.0 pozostaje bez zmian. Wersja eksperymentalna dla amd64 i aarch64.
+Wersja eksperymentalna. Sprawdzono na symulatorze, nie na rzeczywistej centrali. Nie zastępuje klawiatury, monitoringu ani sygnalizacji alarmowej.
 
-## Aktualizacja z 2.2.0
+## Aktualizacja z 2.3.x
+Zrób kopię konfiguracji i zachowaj poprzednią wersję. W tym samym repozytorium aplikacji zastąp pliki zawartością rozpakowanej paczki: repository.yaml i katalog dsc_direct muszą leżeć w głównym katalogu. Nie dodawaj ich do repozytorium Marketplace. Odśwież sklep aplikacji w HA, zaktualizuj DSC Direct i sprawdź opcje przed uruchomieniem. Nie uruchamiaj drugiego klienta TPI. Zachowaj istniejący bridge_key i konfigurację komponentu 2.2.0. Nie usuwaj aplikacji przy aktualizacji.
 
-Przed aktualizacją zrób kopię HA, wyeksportuj potrzebny dziennik i zachowaj dotychczasowy klucz mostka. Aktualizuj istniejącą aplikację, bez odinstalowania i bez zmiany adresu repozytorium lub slug. Po aktualizacji otwórz Ustawienia → Aplikacje → DSC Direct → Konfiguracja. Nie konfiguruj połączenia w panelu HTML ani w Marketplace.
+## Konfiguracja
+- evl_host: prywatny IPv4 EVL4; evl_port: 4025; evl_password: hasło lokalne EVL4, nie PIN. bridge_key: niezależny losowy sekret mostka (32–128 znaków A–Z, a–z, cyfry, _ lub -). Nie publikuj opcji w repozytorium.
+- labels: np. `2=Drzwi;6=Salon`. aliases: np. `1=Domownik A;2=Domownik B`. Używaj numerów kont, nigdy PIN-ów. Zdarzenia 700/750 wskazują konto, a nie osobę. Bez identyfikatora nie ma przypisania.
+- arm_partition: 0 = tylko odczyt (domyślnie). Ustaw 1–8 wyłącznie po potwierdzeniu numeru partycji na miejscu. pin_length: ustaw 4 lub 6 zgodnie z centralą; wartość 5 nie uruchomi klawiatury. diagnostics: true pokazuje do 100 odebranych komunikatów z ukrytymi danymi poza maskami 510, 511 i 849. Wyłącz po sprawdzeniu. Zapisz opcje i zrestartuj aplikację.
 
-| Pole | Co wpisać |
-|---|---|
-| evl_host | Prywatny IPv4 modułu EVL4, bez prefiksu i portu |
-| evl_port | Port TCP interfejsu DSC TPI, standardowo 4025 |
-| evl_password | Lokalne hasło EVL4, z zachowaniem wielkości liter. Nie login, PIN centrali ani dane EyezOn. |
-| bridge_key | Dotychczasowy klucz mostka, taki sam jak w integracji DSC Direct. Przy pierwszej instalacji wygeneruj osobny losowy klucz 32–128 znaków ASCII: litery, cyfry, podkreślenie lub myślnik. |
-| aliases | Opcjonalne nazwy według numerów kont, np. 1=Domownik A;2=Domownik B. Nigdy nie wpisuj PIN-ów. |
-| labels | Opcjonalne nazwy linii, np. 1=Drzwi;2=Salon. |
+## Uzbrajanie
+Korzystaj wyłącznie przez HTTPS i panel administratora HA Ingress. Dostęp do aplikacji ogranicz do zaufanych osób. TPI w LAN jest nieszyfrowane: PIN przechodzi przez HA i sieć lokalną do EVL4. Stosuj izolowaną, zaufaną sieć, bez publikacji portów ani rejestrowania treści żądań. Aplikacja nie zapisuje PIN-u w historii, opcjach ani logach. Nie wprowadzaj kodu pod przymusem ani kodów serwisowych.
 
-Zapisz opcje i zrestartuj aplikację. Włącz „Uruchamiaj przy starcie”, jeśli ma wracać po restarcie HA. Interfejs HTML służy wyłącznie do podglądu i eksportu. Zamknięcie panelu nie rozłącza EVL4. Aby zwolnić port, zatrzymaj aplikację. Nie uruchamiaj dwóch klientów TPI. Po utracie zestawionego połączenia aplikacja ponawia połączenie. Po odrzuceniu lub niepotwierdzeniu logowania zatrzymuje próby do restartu. Przy pustych polach EVL4 i prawidłowym kluczu panel pokaże komunikat o konfiguracji. Brak prawidłowego klucza mostka uniemożliwia start.
+Przed pierwszym użyciem porównaj stan z klawiaturą, sprawdź usterki oraz blokady linii i zapewnij dostęp do fizycznej klawiatury. Przy gotowości 650 wybierz Uzbrój kodem, wpisz zwykły PIN i potwierdź numer partycji. Po 30 s bezczynności okno się zamyka. Jedno żądanie 033, bez powtarzania. Nie wysyła dowolnych klawiszy, rozbrojenia ani wymuszenia. Tryb zależy od centrali. Wysłanie i czas na wyjście nie oznaczają uzbrojenia: sprawdź stan 652 i tryb na miejscu. Przy utracie połączenia lub błędzie nie powtarzaj w ciemno. Odstęp prób min. 60 s w procesie, oczekiwanie na wynik do ok. 180 s. Wykryte usterki ogólne ostrzegają, nie wszystkie blokują polecenie. Aby wyłączyć klawiaturę, ustaw arm_partition na 0 i uruchom aplikację ponownie. Nie zmieni to stanu alarmu.
 
-## Dlaczego nie ma pola loginu?
+## Historia i encje
+Lokalna baza w /data/dsc/events.db zawiera ostatnie 1000 wpisów łącznie, z widokiem dla bieżącego IP. Chroń kopie zapasowe. Nie importuje starych CSV. Widok operacji zawiera stany i konta; nie sumuj ich jako osobnych uzbrojeń. Ostatnie operacje na kartach dotyczą sesji aplikacji. Grupowanie kolejnych podobnych wpisów dotyczy widoku, nie eksportu. Pierwsze 10 s po połączeniu to heurystyczne okno synchronizacji: część raportów stanu trafia do osobnej karty w pamięci, nie na magistralę zdarzeń. Alarmy, usterki i raporty kont pozostają w historii. Pierwszy stan może przypaść na rzeczywistą zmianę. Nie traktuj dziennika jako pełnego audytu.
 
-W protokole DSC TPI żądanie logowania 005 zawiera samo hasło. Strona WWW modułu może dodatkowo pytać o nazwę użytkownika, ale aplikacja nie korzysta z logowania WWW. Nie zmieniaj ani nie skracaj hasła na podstawie formularza. Zgodność z długością hasła zależy od firmware. Aplikacja przyjmuje od 1 do 32 drukowalnych znaków ASCII i przesyła je bez zmian. Źródło: [EnvisaLink TPI, sekcje 2.2 i 3.2](https://archive.org/download/manualzilla-id-5636227/5636227.pdf).
-
-## Dane i bezpieczeństwo
-
-Opcje są przechowywane przez Supervisor, również w kopiach zapasowych. Pole hasła maskuje wpis, nie szyfruje transmisji TPI. Chroń dostęp do HA i kopii. Używaj zaufanej sieci. Nie publikuj portów ani danych logowania. Nie edytuj publicznego config.yaml w celu podania danych. Aplikacja nie wysyła hasła ani klucza do dashboardu. W przypadku aktualizacji nie trzeba zmieniać ustawień integracji, jeżeli host i klucz są te same.
-
-## Kontrola działania
-
-Porównaj stan partycji z klawiaturą i sprawdź encję łączności EVL4. Przy rozbrojeniu można sprawdzić zwykły kontaktron niebędący linią całodobową. Nie wywołuj alarmu testowego. Wykrywanie linii opiera się na aktywności lub nazwach. Użytkownik to numer konta z raportu, nie potwierdzenie tożsamości. Dziennik przechowuje do 500 wpisów od startu, w tym stany początkowe. Restart kasuje bufor. Nie jest to pamięć centrali. Panel nie zastępuje monitoringu. Demo nie wysyła zdarzeń do HA.
+Sam raport usterki 840 nie dodaje już partycji do listy stanów. Nie usuwa starych encji z rejestru HA. Linie wykrywane po aktywności lub nazwie; samo 610 nie wystarcza. 849 jest wstępną interpretacją maski, nie dowodem sabotażu. Porównaj z fizyczną klawiaturą. Przy problemach wróć do poprzedniego wydania z kopii. Testy offline: python -B tests/test_panel.py z katalogu repozytorium.

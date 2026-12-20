@@ -19,3 +19,9 @@ configuration:
   labels:
     name: Zone labels
     description: 'Example: 1=Door;2=Hall'
+  arm_partition:
+    name: Keypad partition (0 disables arming, 1–8 selects partition)
+  pin_length:
+    name: DSC PIN length (4 or 6; 5 disables keypad)
+  diagnostics:
+    name: Redacted TPI diagnostics

@@ -1,3 +1,10 @@
+# 2.4.0
+Opcjonalne uzbrajanie kodem przez Ingress, historia lokalna, zakładki, filtrowanie wykrywania i maski diagnostyczne. Domyślnie tylko odczyt.
+
+# 2.3.1
+
+Osobne komunikaty dla etapów TCP, powitania DSC, logowania i sesji.
+
 # 2.3.0
 
 Połączenie w opcjach aplikacji, automatyczny start sesji i ponowne połączenie po awarii sieci. Usunięto formularz i operacje zapisu z panelu. Po aktualizacji uzupełnij dane EVL4 lokalnie w HA.

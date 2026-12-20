@@ -19,3 +19,9 @@ configuration:
   labels:
     name: Nazwy linii
     description: 'Przykład: 1=Drzwi;2=Salon'
+  arm_partition:
+    name: Partycja klawiatury (0 wyłącza uzbrajanie, 1–8 wybiera partycję)
+  pin_length:
+    name: Długość PIN-u DSC (4 lub 6; 5 blokuje klawiaturę)
+  diagnostics:
+    name: Diagnostyka TPI bez kodów użytkowników
