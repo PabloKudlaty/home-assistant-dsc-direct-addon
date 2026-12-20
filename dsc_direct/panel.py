@@ -76,6 +76,41 @@ def arm(req):
   finally:pin=None
   state['notice']='P'+target+' · Wysłano żądanie. Czekam na stan centrali.'
   event('System',state['notice']);return 202,state['notice']
+disarm_block=disarm_wait=0.0
+
+def disarm_reason(status,fresh):
+ now=time.monotonic()
+ if settings.get('ha_disarming') is not True:return 'Rozbrajanie przez HA jest wyłączone.'
+ if not fresh or now<until or digits not in (4,6):return 'Brak gotowej sesji DSC.'
+ if status not in ('armed_away','armed_home','pending'):return 'Wymagane czuwanie lub czas na wejście. Użyj klawiatury fizycznej.'
+ if 'ALARM' in state['p'].values() or any(z.get('alarm') for z in state['z'].values()) or any(v[0] for k,v in state['faults'].items() if k in ('620','622','624')):return 'Alarm aktywny. Użyj klawiatury fizycznej.'
+ if now<disarm_block:return 'Próba już wysłana. Sprawdź klawiaturę fizyczną.'
+ return ''
+
+def disarm(req):
+ global nonce,disarm_block,disarm_wait,deadline
+ with lock:
+  info=control_info()
+  if not info.get('disarm_token') or not isinstance(req,dict) or set(req)!={'partition','token','pin'} or req['partition']!=target or req['token']!=info['disarm_token']:return 409,'Sprawdź stan centrali.'
+  pin=req.pop('pin')
+  if not isinstance(pin,str) or len(pin)!=digits or not re.fullmatch('[0-9]+',pin):return 400,'Sprawdź długość kodu.'
+  nonce=secrets.token_urlsafe(24);disarm_block=time.monotonic()+60;disarm_wait=time.monotonic()+12;deadline=0
+  try:channel.sendall(frame('040'+target+pin))
+  except OSError:
+   disarm_wait=0;state['notice']='Nieznany wynik rozbrajania. Sprawdź klawiaturę fizyczną.';return 503,state['notice']
+  finally:pin=None
+  state['notice']='P'+target+' · Żądanie rozbrojenia wysłane. Czekam na centralę.'
+  event('System',state['notice']);return 202,state['notice']
+
+def check_disarm(c='',d=''):
+ global disarm_wait
+ if not disarm_wait:return
+ if time.monotonic()>=disarm_wait or not state['live']:msg='Brak potwierdzenia rozbrojenia. Sprawdź klawiaturę.'
+ elif (c=='655' and d==target) or (c=='750' and re.fullmatch(target+'[0-9]{4}',d)) or (c=='751' and d==target):msg='Centrala potwierdziła rozbrojenie.'
+ elif c in ('501','502','670','671','900') or (c=='654' and d==target):msg='Nie potwierdzono rozbrojenia. Sprawdź klawiaturę.'
+ else:return
+ disarm_wait=0;state['notice']='P'+target+' · '+msg;event('System',state['notice'])
+
 def observe(c,d):
  global deadline,nonce
  if settings.get('diagnostics') is True:
@@ -86,6 +121,7 @@ def observe(c,d):
   elif target in state['p']:state['p'][target]=other[c]
   nonce=secrets.token_urlsafe(24)
  if c in parts and d[:1]==target:nonce=secrets.token_urlsafe(24)
+ check_disarm(c,d)
  if not deadline:return
  if time.monotonic()>deadline:
   deadline=0;state['notice']='Brak potwierdzenia w terminie. Sprawdź stan centrali.'
@@ -137,6 +173,7 @@ def parse(c,d):
   if n in (700,701,750,751):
    action='arm' if n<750 else 'disarm';uid=int(d[1:]) if n in (700,750) and len(d)==5 and int(d[1:]) else None
    if n in (750,751):state['p'][p]='Rozbrojona'
+   elif state['p'].get(p)==parts['650']:state['p'][p]='Oczekiwanie na stan centrali'
    actor=(aliases.get(str(uid),'Użytkownik')+' (nr '+str(uid)+')') if uid else 'Brak identyfikatora użytkownika'
    a.update(action=action,user_number=uid,actor=actor);v=other[c]+' · '+actor
    state['actions'][p+action]=dict(actor=actor,time=stamp(),partition=p,action=action)
@@ -160,14 +197,44 @@ def parse(c,d):
   bits=int.from_bytes(bytes.fromhex(d),'little');msg+=': '+(', '.join('L'+str(i+1) for i in range(64) if bits>>i&1) or 'brak')
  if 'partition' in a and c not in ('840','841') and str(a['partition']) not in state['partitions']:state['partitions'].append(str(a['partition']))
  event(group,msg,c,**a)
+def control_info():
+ if not re.fullmatch('[1-8]',target):return {}
+ value=state['p'].get(target)
+ status={parts['650']:'disarmed',parts['651']:'disarmed',parts['653']:'disarmed',parts['655']:'disarmed',parts['656']:'arming',parts['657']:'pending',parts['654']:'triggered',
+ 'Uzbrojona • poza domem':'armed_away','Uzbrojona • w domu':'armed_home','Uzbrojona • poza domem bez zwłoki':'armed_away','Uzbrojona • w domu bez zwłoki':'armed_home'}.get(value)
+ enabled=settings.get('ha_arming') is True
+ fresh=state['live'] and channel is not None and time.monotonic()-received<=30
+ why=reason() if enabled else 'Sterowanie z HA wyłączone w opcjach DSC Direct.'
+ check_disarm()
+ refusal=disarm_reason(status,fresh)
+ return dict(disarming=settings.get('ha_disarming') is True,disarm_reason=refusal,disarm_token=None if refusal else nonce,partition=target,enabled=enabled,digits=digits,fresh=fresh,status=status if fresh else None,
+             reason=why,token=None if why else nonce,notice=state['notice'],trouble=bool(state['issues']))
+
 class Bridge(BaseHTTPRequestHandler):
+ def respond(self,status,msg):
+  b=json.dumps({'message':msg}).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+ def do_POST(self):
+  self.close_connection=True
+  flag={'/arm':'ha_arming','/disarm':'ha_disarming'}.get(self.path)
+  if not flag or not key or len(key)<32 or not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+key).encode()) or settings.get(flag) is not True:return self.respond(403,'Niedostępne')
+  if self.headers.get_content_type()!='application/json' or self.headers.get('Transfer-Encoding'):return self.respond(400,'Format')
+  try:
+   self.connection.settimeout(4);n=int(self.headers.get('Content-Length','0'))
+   if not 1<=n<=256:raise ValueError
+   req=json.loads(self.rfile.read(n))
+  except (ValueError,OSError):return self.respond(400,'Format')
+  with lock:
+   if flag=='ha_disarming':status,msg=disarm(req)
+   elif control_info().get('token'):status,msg=arm(req)
+   else:status,msg=409,'Sprawdź gotowość'
+  self.respond(status,msg)
  def log_message(self,*a):pass
  def do_GET(self):
   if not key or len(key)<32 or not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+key).encode()):return self.send_error(403)
   if self.path!='/snapshot':return self.send_error(404)
   cursor=self.headers.get('X-Cursor','');old,_,num=cursor.partition(':');after=int(num) if old==boot and re.fullmatch('[0-9]{1,16}',num) else 0
   with lock:
-   b=json.dumps(dict(boot=boot,seq=seq,live=state['live'],items=entities(),events=[x for x in queue if x['seq']>after],actions=state['actions'])).encode()
+   b=json.dumps(dict(control=control_info(),boot=boot,seq=seq,live=state['live'],items=entities(),events=[x for x in queue if x['seq']>after],actions=state['actions'])).encode()
   self.send_response(200);self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
 cache=Path('/data/dsc/detected.json')
 def restore(host):
@@ -245,7 +312,7 @@ def read_session(g,host,port,password):
  except Exception as e:
   with lock:
    if g!=generation:return
-   channel=None
+   channel=None;state['live']=False;check_disarm()
    if deadline:state['notice']='Utrata sesji. Sprawdź wynik na klawiaturze.';deadline=0
    result='lost' if online else 'retry'
    if isinstance(e,PermissionError) and phase=='Logowanie':

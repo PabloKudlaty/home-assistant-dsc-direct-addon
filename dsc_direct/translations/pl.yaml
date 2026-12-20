@@ -25,3 +25,7 @@ configuration:
     name: Długość PIN-u DSC (4 lub 6; 5 blokuje klawiaturę)
   diagnostics:
     name: Diagnostyka TPI bez kodów użytkowników
+  ha_arming:
+    name: Uzbrajanie przez encję Home Assistant (wymaga kodu DSC)
+  ha_disarming:
+    name: Rozbrajanie przez encję HA z kodem DSC

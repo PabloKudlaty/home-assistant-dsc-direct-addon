@@ -1,5 +1,5 @@
 name: DSC Direct
-version: '2.4.0'
+version: '2.4.2'
 slug: dsc_direct
 description: Monitor DSC przez lokalną sesję TPI z EVL4
 arch: [amd64, aarch64]
@@ -12,6 +12,8 @@ panel_admin: true
 panel_icon: mdi:shield-home-outline
 panel_title: Alarm DSC
 options:
+  ha_disarming: false
+  ha_arming: false
   arm_partition: 0
   pin_length: 4
   diagnostics: false
@@ -22,6 +24,8 @@ options:
   aliases: ""
   labels: ""
 schema:
+  ha_disarming: bool
+  ha_arming: bool
   arm_partition: int(0,8)
   pin_length: int(4,6)
   diagnostics: bool

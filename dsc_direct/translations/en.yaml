@@ -25,3 +25,7 @@ configuration:
     name: DSC PIN length (4 or 6; 5 disables keypad)
   diagnostics:
     name: Redacted TPI diagnostics
+  ha_arming:
+    name: Enable arming from Home Assistant (DSC code required)
+  ha_disarming:
+    name: Allow disarming through HA with a DSC code

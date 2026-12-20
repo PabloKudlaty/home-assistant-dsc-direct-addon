@@ -1,3 +1,8 @@
+# 2.4.2
+Opcjonalne rozbrajanie przez encję HA, niezależne od uzbrajania.
+# 2.4.1
+Dodano opcjonalne uzbrajanie przez integrację i stany panelu.
+
 # 2.4.0
 Opcjonalne uzbrajanie kodem przez Ingress, historia lokalna, zakładki, filtrowanie wykrywania i maski diagnostyczne. Domyślnie tylko odczyt.
 
