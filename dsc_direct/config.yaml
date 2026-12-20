@@ -1,5 +1,5 @@
 name: DSC Direct
-version: '2.2.0'
+version: '2.3.0'
 slug: dsc_direct
 description: Monitor DSC przez lokalną sesję TPI z EVL4
 arch: [amd64, aarch64]
@@ -12,10 +12,16 @@ panel_admin: true
 panel_icon: mdi:shield-home-outline
 panel_title: Alarm DSC
 options:
+  evl_host: ""
+  evl_port: 4025
+  evl_password: ""
   bridge_key: ""
   aliases: ""
   labels: ""
 schema:
+  evl_host: str
+  evl_port: port
+  evl_password: password
   bridge_key: password
   aliases: str?
   labels: str?

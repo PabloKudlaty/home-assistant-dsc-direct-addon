@@ -1,0 +1,21 @@
+configuration:
+  evl_host:
+    name: EVL4 IPv4 address
+    description: Private LAN address, no protocol or port.
+  evl_port:
+    name: DSC TPI port
+    description: Normally 4025.
+  evl_password:
+    name: Local EVL4 password
+    description: Local device password only, not a keypad PIN or cloud password. DSC
+      TPI does not send a username.
+  bridge_key:
+    name: Entity bridge key
+    description: Keep the existing DSC Direct integration key.
+  aliases:
+    name: DSC user labels
+    description: 'Account numbers only, never PINs. Example: 1=Resident A;2=Resident
+      B'
+  labels:
+    name: Zone labels
+    description: 'Example: 1=Door;2=Hall'

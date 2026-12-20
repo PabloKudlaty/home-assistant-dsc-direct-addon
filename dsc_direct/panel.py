@@ -107,11 +107,32 @@ def save():
   if not cache.parent.exists():return
   temp=cache.with_suffix('.tmp');temp.write_text(json.dumps(dict(host=state['host'],lines=state['seen'])));temp.replace(cache)
  except OSError:print('Brak zapisu listy linii',flush=True)
-session=threading.Lock()
-def monitor(g,host,port,password):
- with session:
-  if g==generation:read_session(g,host,port,password)
+def connection_options(opts):
+ host=str(ipaddress.IPv4Address(str(opts.get('evl_host','')).strip()))
+ addr=ipaddress.IPv4Address(host)
+ if not any(addr in ipaddress.ip_network(net) for net in ('10.0.0.0/8','192.168.0.0/16','172.16.0.0/12')) or addr in ipaddress.ip_network('172.30.32.0/23'):raise ValueError
+ port=int(opts.get('evl_port',4025));pwd=opts.get('evl_password','')
+ if not 1<=port<=65535 or not isinstance(pwd,str) or not re.fullmatch('[ -~]{1,32}',pwd):raise ValueError
+ return host,port,pwd
+
+def worker(opts,sleep=time.sleep):
+ try:host,port,pwd=connection_options(opts)
+ except (ValueError,TypeError):
+  msg='Sprawdź adres IPv4, port i hasło EVL4 w konfiguracji aplikacji. Zapisz i uruchom ją ponownie.'
+  with lock:state.update(status=msg,live=False);event('System',msg)
+  print(msg,flush=True);return
+ delay=10
+ while True:
+  with lock:
+   state.update(live=False,status='Łączenie z EVL4…',host=host,z={},p={},issues={},partitions=[],faults={},last='');restore(host)
+  result=read_session(generation,host,port,pwd)
+  if result=='stop':return
+  if result=='lost':delay=10
+  with lock:state['status']+=f' Kolejna próba za {delay} s.'
+  sleep(delay);delay=min(300,delay*2)
+
 def read_session(g,host,port,password):
+ sent=online=False
  try:
   with socket.create_connection((host,port),timeout=7) as sock:
    sock.settimeout(1);buf=b'';sent=online=False;start=last=poll=time.monotonic()
@@ -132,7 +153,7 @@ def read_session(g,host,port,password):
      with lock:
       if g!=generation:return
       if not online:
-       if c=='505' and d=='3' and not sent:sock.sendall(frame('005'+password));sent=True;password=''
+       if c=='505' and d=='3' and not sent:sent=True;sock.sendall(frame('005'+password));password=''
        elif c=='505' and d=='1' and sent:
         online=True;sock.sendall(frame('001'));state.update(status='Połączono',live=True);event('System','Połączono • pobieranie stanów')
        elif c=='505':raise PermissionError
@@ -142,8 +163,11 @@ def read_session(g,host,port,password):
  except Exception as e:
   with lock:
    if g!=generation:return
-   msg='Logowanie odrzucone. Sprawdź hasło TPI.' if isinstance(e,PermissionError) else 'Błędna ramka DSC. Sprawdź protokół.' if isinstance(e,ValueError) else 'Brak połączenia. Sprawdź IP, port i dostępność TPI.'
-   state.update(live=False,status=msg);event('System',msg)
+   if sent and not online or isinstance(e,PermissionError):
+    msg='EVL4 odrzucił logowanie lub go nie potwierdził. Sprawdź lokalne hasło i zrestartuj aplikację.';result='stop'
+   elif isinstance(e,ValueError):msg='Nieprawidłowa ramka. Sprawdź tryb DSC TPI i uruchom aplikację ponownie.';result='stop'
+   else:msg='Brak połączenia z EVL4. Sprawdź sieć i dostępność portu TPI.';result='lost' if online else 'retry'
+   state.update(live=False,status=msg);event('System',msg);print(msg,flush=True);return result
 class Web(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def reply(self,obj,code=200):
@@ -156,23 +180,6 @@ class Web(BaseHTTPRequestHandler):
    with lock:data=json.loads(json.dumps(state))
    return self.reply(data)
   self.reply({},404)
- def do_POST(self):
-  global generation
-  if not self.valid() or self.headers.get('Sec-Fetch-Site','same-origin') not in ('same-origin','none') or self.headers.get('X-Panel')!='1' or self.path not in ('/connect','/stop'):return self.reply({},403)
-  try:
-   size=int(self.headers['Content-Length']);
-   if not 0<size<=1024:raise ValueError
-   a=json.loads(self.rfile.read(size))
-   if self.path=='/connect':
-    host=str(ipaddress.IPv4Address(a['host']));port=int(a['port']);pwd=a['pwd']
-    if ipaddress.IPv4Address(host) in ipaddress.ip_network('172.30.32.0/23'):raise ValueError
-    if not re.fullmatch(r'(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+',host) or not 1<=port<=65535 or not re.fullmatch('[ -~]{1,32}',pwd):raise ValueError
-  except Exception:return self.reply({},400)
-  with lock:
-   generation+=1;state.update(live=False,status='Rozłączono');event('System','Rozłączono')
-   if self.path=='/connect':
-    queue.clear();state.update(actions={},seen=[],partitions=[],faults={},status='Łączenie…',host=host,z={},p={},issues={},events=[],last='');restore(host);threading.Thread(target=monitor,args=(generation,host,port,pwd),daemon=True).start()
-  self.reply({'ok':True})
 if __name__=='__main__':
  if not re.fullmatch('[A-Za-z0-9_-]{32,128}',key):raise SystemExit('Ustaw bridge_key: 32–128 losowych znaków A-Z a-z 0-9 _ -')
  print('DSC Direct | Host mostka:',socket.gethostname(),flush=True)
@@ -181,4 +188,5 @@ if __name__=='__main__':
  bridge=ThreadingHTTPServer(('0.0.0.0',8100),Bridge)
  threading.Thread(target=bridge.serve_forever,daemon=True).start()
  with ThreadingHTTPServer(('0.0.0.0',8099),Web) as server:
+  threading.Thread(target=worker,args=(settings,),daemon=True).start()
   server.serve_forever()

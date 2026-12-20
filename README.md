@@ -1,21 +1,30 @@
-# DSC Direct 2.2.0 · aplikacja dla Home Assistant OS
+# DSC Direct 2.3.0 · aplikacja dla Home Assistant OS
 
-Wersja testowa. Tylko amd64 i aarch64. Panel HTML przez Ingress, lokalne połączenie z EVL4. Repozytorium dla sklepu aplikacji, nie dla Marketplace.
+Panel tylko do odczytu. Aplikacja łączy się bezpośrednio z EVL4 przez DSC TPI. Nie potrzebuje standardowej integracji Envisalink. Komponent encji DSC Direct z Marketplace 2.2.0 pozostaje bez zmian. Wersja eksperymentalna dla amd64 i aarch64.
 
-1. Zrób kopię HA. Ustawienia → Aplikacje → Zainstaluj aplikację → ⋮ → Repozytoria. Dodaj adres HTTPS strony głównej tego repozytorium (nie archiwum ani podfolder). Odśwież sklep i wybierz **DSC Direct** z tego repozytorium, nie wersję lokalną. Kliknij Zainstaluj. Obraz buduje się na urządzeniu, potrzebny jest internet. Nie uruchamiaj dwóch klientów TPI równocześnie.
-2. W opcjach aplikacji podaj `bridge_key`: osobny losowy klucz z menedżera haseł (32–128 znaków, litery ASCII, cyfry, _ lub -). Nie używaj tokenu HA ani danych alarmu. Opcjonalnie wpisz `aliases` np. `1=Domownik A;2=Domownik B` i `labels` np. `1=Wejście;2=Salon`. To numery kont DSC i linii, nie kody PIN. Zapisz i uruchom. Klucza ani danych prywatnych nie dodawaj do GitHub.
-3. W interfejsie aplikacji odczytaj na dole **Host mostka encji** (również w dzienniku aplikacji). Ma postać ośmiu znaków szesnastkowych i końcówki `-dsc-direct`. Jeśli kontener wyświetla inną nazwę, odczytaj identyfikator aplikacji z jej strony w HA i zmień podkreślenia na myślniki. Nie używaj adresu IP EVL4 w polu hosta mostka.
-4. Ustawienia → Marketplace → Dodaj z linku. Dodaj osobne repozytorium home-assistant-dsc-direct bez końcówki -addon, wybierz Integracja i zainstaluj. Podaj host mostka i klucz. Aplikację i integrację aktualizuj oddzielnie. Nie uruchamiaj dwóch klientów TPI. Nie publikuj portów 8099, 8100 ani 4025.
+## Aktualizacja z 2.2.0
 
-## Sesja alarmu
+Przed aktualizacją zrób kopię HA, wyeksportuj potrzebny dziennik i zachowaj dotychczasowy klucz mostka. Aktualizuj istniejącą aplikację, bez odinstalowania i bez zmiany adresu repozytorium lub slug. Po aktualizacji otwórz Ustawienia → Aplikacje → DSC Direct → Konfiguracja. Nie konfiguruj połączenia w panelu HTML ani w Marketplace.
 
-Otwórz interfejs aplikacji przez HA → Konfiguracja połączenia. Wpisz lokalny IPv4 EVL4, port TCP (zwykle 4025) i lokalne hasło EVL4. Nie używaj hasła chmury. Po restarcie dodatku lub utracie sesji połącz ręcznie. Demo nie wysyła testowych danych do HA. Wykorzystuj tylko zaufaną sieć i bezpieczny dostęp do HA: TPI i wewnętrzny mostek używają połączeń bez TLS. Klucz mostka jest przechowywany w HA i opcjach aplikacji. Chroń kopie zapasowe, eksport CSV i dostęp do historii. Każdy uprawniony do odczytu encji może zobaczyć przypisane nazwy. Możesz używać pseudonimów.
+| Pole | Co wpisać |
+|---|---|
+| evl_host | Prywatny IPv4 modułu EVL4, bez prefiksu i portu |
+| evl_port | Port TCP interfejsu DSC TPI, standardowo 4025 |
+| evl_password | Lokalne hasło EVL4, z zachowaniem wielkości liter. Nie login, PIN centrali ani dane EyezOn. |
+| bridge_key | Dotychczasowy klucz mostka, taki sam jak w integracji DSC Direct. Przy pierwszej instalacji wygeneruj osobny losowy klucz 32–128 znaków ASCII: litery, cyfry, podkreślenie lub myślnik. |
+| aliases | Opcjonalne nazwy według numerów kont, np. 1=Domownik A;2=Domownik B. Nigdy nie wpisuj PIN-ów. |
+| labels | Opcjonalne nazwy linii, np. 1=Drzwi;2=Salon. |
 
-KONTROLA DZIAŁANIA
-• Sprawdź urządzenie DSC Direct w HA. Po zestawieniu połączenia pojawiają się sensory partycji, ostatniego uzbrojenia i rozbrojenia oraz ostatniego zdarzenia. Usterki zasilania i inne raportowane awarie tworzą encje po otrzymaniu odpowiednich komunikatów. Nie jest to alarm_control_panel do sterowania.
-• Przy rozbrojeniu sprawdź zwykły kontaktron drzwiowy, o ile nie jest linią całodobową. Po naruszeniu pojawią się sensory naruszenia, alarmu, sabotażu i usterki linii. Nie testuj przez wywoływanie alarmu. Stan nieznany oznacza brak raportu, nie brak usterki. Sam komunikat 610 (linia w normie) dla wcześniej niewidzianej linii nie tworzy encji, bo EVL4 może zgłaszać niewykorzystane wejścia. Numery wykrytych linii są zapamiętywane w danych aplikacji dla ostatniego adresu IP. Aby uwzględnić nieaktywne linie od razu, nazwij je w labels. Nie da się automatycznie ustalić kompletnej listy używanych wejść ani ich nazw.
-• Przy normalnym uzbrojeniu i rozbrojeniu sprawdź w dzienniku raporty 700/750. Typowy format: numer partycji i czterocyfrowy numer użytkownika. Jeśli raport nie ma numeru, jest specjalny (701/751) lub wskazuje zero, panel nie przypisuje osoby. Same stany 652/655 nie dowodzą kto wykonał operację. Ostatnie operacje oznaczają ostatnie raporty użytkownika w sesji, niekoniecznie ostatnią zmianę stanu. Numer konta nie dowodzi tożsamości. Wspólny kod nie pozwala rozróżnić domowników. Nie wpisuj PIN-ów do aliases. Porównaj numery z klawiaturą i dokumentacją instalatora.
-• W Narzędziach deweloperskich → Zdarzenia nasłuchuj dsc_direct_event. Pola: code (tekst), time, category, message, seq, session oraz zależnie od typu partition, zone, field, active, action (arm/disarm), actor, user_number (liczba lub null). Odczyt co 2 sekundy. Krótkie przejścia mogą nie zmienić stanu encji pomiędzy odczytami, dlatego do rejestracji operacji używaj zdarzeń. Pierwszy odczyt ustawia stan, nie odtwarza archiwum. Dziennik w pamięci przechowuje 500 ostatnich wpisów sesji, w tym początkowe stany. Możliwe luki po przerwie, restarcie lub przepełnieniu bufora. Nie jest to odczyt historycznej pamięci DSC. Historia stanów HA zależy od Recorder.
-• Zdarzenia mają polskie opisy; nierozpoznane zawierają numer komunikatu bez surowych danych. Techniczne potwierdzenia 500 są pomijane. Pełne pokrycie zależy od centrali i firmware. Monitor pomocniczy, nie zastępuje alarmu ani stacji monitorowania. Testy symulacyjne nie zastępują próby z HA OS oraz konkretnym EVL4.
+Zapisz opcje i zrestartuj aplikację. Włącz „Uruchamiaj przy starcie”, jeśli ma wracać po restarcie HA. Interfejs HTML służy wyłącznie do podglądu i eksportu. Zamknięcie panelu nie rozłącza EVL4. Aby zwolnić port, zatrzymaj aplikację. Nie uruchamiaj dwóch klientów TPI. Po utracie zestawionego połączenia aplikacja ponawia połączenie. Po odrzuceniu lub niepotwierdzeniu logowania zatrzymuje próby do restartu. Przy pustych polach EVL4 i prawidłowym kluczu panel pokaże komunikat o konfiguracji. Brak prawidłowego klucza mostka uniemożliwia start.
 
-Dokumentacja: https://archive.org/download/manualzilla-id-5636227/5636227.pdf ; https://contributors.home-assistant.io/apps/guides/communication/ ; https://www.home-assistant.io/integrations/envisalink/ (ograniczenia wykrywania)
+## Dlaczego nie ma pola loginu?
+
+W protokole DSC TPI żądanie logowania 005 zawiera samo hasło. Strona WWW modułu może dodatkowo pytać o nazwę użytkownika, ale aplikacja nie korzysta z logowania WWW. Nie zmieniaj ani nie skracaj hasła na podstawie formularza. Zgodność z długością hasła zależy od firmware. Aplikacja przyjmuje od 1 do 32 drukowalnych znaków ASCII i przesyła je bez zmian. Źródło: [EnvisaLink TPI, sekcje 2.2 i 3.2](https://archive.org/download/manualzilla-id-5636227/5636227.pdf).
+
+## Dane i bezpieczeństwo
+
+Opcje są przechowywane przez Supervisor, również w kopiach zapasowych. Pole hasła maskuje wpis, nie szyfruje transmisji TPI. Chroń dostęp do HA i kopii. Używaj zaufanej sieci. Nie publikuj portów ani danych logowania. Nie edytuj publicznego config.yaml w celu podania danych. Aplikacja nie wysyła hasła ani klucza do dashboardu. W przypadku aktualizacji nie trzeba zmieniać ustawień integracji, jeżeli host i klucz są te same.
+
+## Kontrola działania
+
+Porównaj stan partycji z klawiaturą i sprawdź encję łączności EVL4. Przy rozbrojeniu można sprawdzić zwykły kontaktron niebędący linią całodobową. Nie wywołuj alarmu testowego. Wykrywanie linii opiera się na aktywności lub nazwach. Użytkownik to numer konta z raportu, nie potwierdzenie tożsamości. Dziennik przechowuje do 500 wpisów od startu, w tym stany początkowe. Restart kasuje bufor. Nie jest to pamięć centrali. Panel nie zastępuje monitoringu. Demo nie wysyła zdarzeń do HA.

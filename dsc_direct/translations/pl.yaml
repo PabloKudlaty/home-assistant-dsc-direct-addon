@@ -1,0 +1,21 @@
+configuration:
+  evl_host:
+    name: Adres IPv4 EVL4
+    description: Prywatny adres modułu w sieci lokalnej. Bez http:// i portu.
+  evl_port:
+    name: Port TCP (DSC TPI)
+    description: Standardowo 4025.
+  evl_password:
+    name: Hasło lokalne EVL4
+    description: Hasło do lokalnej strony modułu. TPI DSC nie przesyła loginu. Nie
+      wpisuj PIN-u ani hasła do chmury.
+  bridge_key:
+    name: Klucz mostka encji
+    description: Pozostaw dotychczasowy klucz komponentu DSC Direct. Nie jest to hasło
+      EVL4.
+  aliases:
+    name: Nazwy kont DSC
+    description: 'Przykład: 1=Domownik A;2=Domownik B. Numery kont, nigdy PIN-y.'
+  labels:
+    name: Nazwy linii
+    description: 'Przykład: 1=Drzwi;2=Salon'
