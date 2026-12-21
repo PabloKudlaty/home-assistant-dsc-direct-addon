@@ -22,8 +22,12 @@ configuration:
   zone_types:
     name: Manual zone device types
     description: 'Manual metadata only; TPI does not provide zone types. Example: 1=door;2=motion'
-  arm_partition:
-    name: Keypad partition (0 disables arming, 1–8 selects partition)
+  partitions:
+    name: Apartments (described partitions)
+    description: 'Only listed partitions are exposed and controllable. Example: 1=Apartment 1;2=Apartment 2'
+  zone_partitions:
+    name: Zone to partition assignment
+    description: 'Groups zones per apartment. Example: 1=1;2=1;5=2. Zones reported in alarm events are learned automatically; this option wins.'
   pin_length:
     name: DSC PIN length (4 or 6)
     description: Only 4 or 6 are accepted; existing numeric values remain supported.
@@ -31,6 +35,19 @@ configuration:
     name: Redacted TPI diagnostics
     description: Enables a local redacted trace and diagnostic export; it never includes PINs or passwords.
   ha_arming:
-    name: Enable arming from Home Assistant (DSC code required)
+    name: Remote arming (away, home, night; DSC code required)
   ha_disarming:
-    name: Allow disarming through HA with a DSC code
+    name: Remote disarming with a DSC code
+  ha_keypad:
+    name: Remote keypad (every key press is sent to the panel)
+    description: Full keypad including function and F/A/P keys. Anyone with access to the HA keypad can operate the panel like a physical keypad.
+  ha_bypass:
+    name: Zone bypass (*1)
+    description: Works when the panel does not require a code for bypassing (DSC default).
+  ha_chime:
+    name: Chime toggle (*4)
+  ha_pgm:
+    name: PGM outputs (command output 1–4)
+  pgm_outputs:
+    name: PGM output names
+    description: 'Only listed outputs are exposed. Example: 1=Gate;2=Garage'

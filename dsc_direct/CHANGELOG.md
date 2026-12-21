@@ -1,3 +1,6 @@
+# 3.0.0
+Breaking: bridge API v2 (requires integration 3.0.0). Partitions described in `partitions` act as apartments with per-partition control; zones grouped per partition (`zone_partitions` plus learning from alarm reports). Arm away/home/night, disarm, remote keypad sending every key press (TPI 071), zone bypass (*1, state from 616), chime (*4, state from 663/664), PGM outputs (020 with one-time 200 code reply) and keypad LEDs. Ingress panel rebuilt with apartment tabs and a physical-style keypad. `arm_partition` is still read as a fallback.
+
 # 2.5.0
 Versioned bridge snapshots, explicit data freshness, cursor-gap reporting, redacted diagnostic export, connection/storage metrics, and 4-or-6 PIN validation. Added manual per-zone device-type mapping, a partition history filter and Lovelace examples; TPI does not report configured zone types.
 

@@ -1,7 +1,7 @@
 name: DSC Direct
-version: '2.5.0'
+version: '3.0.0'
 slug: dsc_direct
-description: Monitor DSC przez lokalną sesję TPI z EVL4
+description: Monitor i klawiatura DSC przez lokalną sesję TPI z EVL4
 arch: [amd64, aarch64]
 startup: application
 boot: manual
@@ -12,9 +12,15 @@ panel_admin: true
 panel_icon: mdi:shield-home-outline
 panel_title: Alarm DSC
 options:
-  ha_disarming: false
+  partitions: ""
+  zone_partitions: ""
   ha_arming: false
-  arm_partition: 0
+  ha_disarming: false
+  ha_keypad: false
+  ha_bypass: false
+  ha_chime: false
+  ha_pgm: false
+  pgm_outputs: ""
   pin_length: '4'
   diagnostics: false
   evl_host: ""
@@ -25,9 +31,15 @@ options:
   labels: ""
   zone_types: ""
 schema:
-  ha_disarming: bool
+  partitions: str?
+  zone_partitions: str?
   ha_arming: bool
-  arm_partition: int(0,8)
+  ha_disarming: bool
+  ha_keypad: bool
+  ha_bypass: bool
+  ha_chime: bool
+  ha_pgm: bool
+  pgm_outputs: str?
   pin_length: match(^[46]$)
   diagnostics: bool
   evl_host: str
@@ -37,3 +49,4 @@ schema:
   aliases: str?
   labels: str?
   zone_types: str?
+  arm_partition: int(0,8)?

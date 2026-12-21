@@ -3,10 +3,15 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime
 SUPERVISOR='172.30.32.2'
-API_VERSION=1
-ADDON_VERSION='2.5.0'
+API_VERSION=2
+ADDON_VERSION='3.0.0'
 DATA_FRESH_SECONDS=30
 ZONE_TYPES={'door','motion','smoke','glass_break','water','other'}
+# TPI 071 accepts up to 6 keystrokes: digits, * #, F/A/P alarm keys, a–e function keys and < > arrows.
+KEY_PATTERN=re.compile(r'[0-9*#FAPabcde<>]{1,6}')
+ARM_COMMANDS={'away':'033','home':'031','night':'032'}
+LED_NAMES=['ready','armed','memory','bypass','trouble','program','fire','backlight']
+FEATURES=('arming','disarming','keypad','bypass','chime','pgm')
 lock=threading.RLock(); generation=0
 state=dict(status='Rozłączono',live=False,z={},p={},issues={},events=[],host='',last='')
 def stamp():return datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %z')
@@ -39,18 +44,35 @@ def zone_type_mapping(text):
 def parse_zone_types(text):
  try:return zone_type_mapping(text),False
  except (AttributeError,TypeError,ValueError):return {},True
+def number_mapping(text,key_limit,value_limit):
+ out={}
+ for item in (text or '').split(';'):
+  if not item.strip():continue
+  a,sep,b=item.strip().partition('=');a=a.strip();b=b.strip()
+  if not sep or not re.fullmatch('[0-9]{1,2}',a) or not re.fullmatch('[0-9]{1,2}',b) or not 1<=int(a)<=key_limit or not 1<=int(b)<=value_limit or str(int(a)) in out:raise ValueError('Sprawdź przypisanie linii do partycji, np. 1=1;2=1;5=2')
+  out[str(int(a))]=str(int(b))
+ return out
+def partition_mapping(text,legacy=0):
+ out=mapping(text,8)
+ legacy=str(legacy)
+ if not out and re.fullmatch('[1-8]',legacy):out={legacy:'Partycja '+legacy}
+ return out
 aliases=mapping(settings.get('aliases'),9999);labels=mapping(settings.get('labels'),64);zone_types,zone_types_invalid=parse_zone_types(settings.get('zone_types'))
-state.update(bridge_host=socket.gethostname(),actions={},labels=labels,zone_types=zone_types,zone_types_invalid=zone_types_invalid,seen=[],faults={},partitions=[])
+# Only partitions described in options are exposed and controllable (one partition = one apartment).
+partition_names=partition_mapping(settings.get('partitions'),settings.get('arm_partition',0))
+zone_partition_config=number_mapping(settings.get('zone_partitions'),64,8)
+pgm_outputs=mapping(settings.get('pgm_outputs'),4)
+state.update(bridge_host=socket.gethostname(),actions={},labels=labels,zone_types=zone_types,zone_types_invalid=zone_types_invalid,seen=[],faults={},partitions=[],zone_part={},bypassed=[],bypass_known=False,leds={})
 boot=secrets.token_hex(10);seq=0;queue=deque(maxlen=500)
 import sqlite3
 DB=None
 channel=None
-until=received=blocked=deadline=0
+until=received=0
+last_write=0.0
 connection_started=0.0
 reconnect_count=0
 connected_once=False
-nonce=secrets.token_urlsafe(24)
-target=str(settings.get('arm_partition',0))
+controls={}
 try:
  raw_digits=settings.get('pin_length',4)
  digits=int(raw_digits) if str(raw_digits) in ('4','6') else 0
@@ -85,84 +107,221 @@ def record_connected_session(now=None):
 def snapshot_metrics():
  uptime=int(max(0,time.monotonic()-connection_started)) if session_live() and connection_started else 0
  return dict(storage_problem=bool(state.get('storage')),connection_uptime_seconds=uptime,reconnect_count=max(0,int(reconnect_count)))
-def reason():
+def ctl(p):
+ c=controls.get(p)
+ if c is None:c=controls[p]=dict(nonce=secrets.token_urlsafe(24),blocked=0.0,deadline=0.0,disarm_block=0.0,disarm_wait=0.0,notice='',pending=None,chime=None,chime_wait=0.0,bypass_wait=0.0,bypass_target=None,pgm_block=0.0)
+ return c
+def renew(p):ctl(p)['nonce']=secrets.token_urlsafe(24)
+def renew_all():
+ for p in partition_names:renew(p)
+def feature(name):return settings.get('ha_'+name) is True
+def features():return {name:feature(name) for name in FEATURES}
+def described(p):return isinstance(p,str) and p in partition_names
+def valid_pin(pin):return isinstance(pin,str) and len(pin)==digits and bool(re.fullmatch('[0-9]+',pin))
+def zone_partitions():
+ out=dict(state['zone_part']);out.update(zone_partition_config);return out
+def transmit(cmd):
+ """Send one TPI command, spacing writes so fast keypad clicks are not merged or dropped."""
+ global last_write
+ if channel is None:raise OSError('Brak sesji TPI')
+ wait=last_write+0.05-time.monotonic()
+ if wait>0:time.sleep(wait)
+ channel.sendall(frame(cmd));last_write=time.monotonic()
+def partition_status(p):
+ return {parts['650']:'disarmed',parts['651']:'disarmed',parts['653']:'disarmed',parts['655']:'disarmed',parts['656']:'arming',parts['657']:'pending',parts['654']:'triggered',
+  'Uzbrojona • poza domem':'armed_away','Uzbrojona • w domu':'armed_home','Uzbrojona • poza domem bez zwłoki':'armed_night','Uzbrojona • w domu bez zwłoki':'armed_night'}.get(state['p'].get(p))
+def panic_active():return any(v[0] for k,v in state['faults'].items() if k in ('620','622','624'))
+def partition_alarm(p,tamper=True):
+ """Alarm in this apartment; zones without a known partition count for every partition."""
+ zp=zone_partitions()
+ return state['p'].get(p)=='ALARM' or panic_active() or any((z.get('alarm') or (tamper and z.get('tamper'))) and zp.get(i,p)==p for i,z in state['z'].items())
+def arm_reason(p):
  now=time.monotonic()
- if not re.fullmatch('[1-8]',target) or digits not in (4,6):return 'Klawiatura wyłączona. W konfiguracji wybierz partycję i długość PIN-u (4 lub 6).'
+ if not feature('arming'):return 'Uzbrajanie zdalne wyłączone w opcjach DSC Direct.'
+ if not described(p):return 'Partycja nie jest opisana w opcji partitions.'
+ if digits not in (4,6):return 'Ustaw długość PIN-u (4 lub 6).'
  if not data_is_fresh(now):return 'Brak aktualnej sesji TPI.'
  if now<until:return 'Trwa synchronizacja.'
- if now<blocked or now<deadline:return 'Odczekaj przed kolejną próbą. Sprawdź stan na klawiaturze.'
- if state['p'].get(target)!=parts['650']:return 'Wymagana gotowość partycji P'+target+' bez wymuszenia.'
- if any(z.get('alarm') or z.get('tamper') for z in state['z'].values()) or 'ALARM' in state['p'].values() or any(v[0] for k,v in state['faults'].items() if k in ('620','622','624')):return 'Aktywny alarm lub sabotaż linii.'
+ c=ctl(p)
+ if now<c['blocked'] or now<c['deadline']:return 'Odczekaj przed kolejną próbą. Sprawdź stan na klawiaturze.'
+ if state['p'].get(p)!=parts['650']:return 'Wymagana gotowość partycji P'+p+' bez wymuszenia.'
+ if partition_alarm(p):return 'Aktywny alarm lub sabotaż linii.'
  return ''
 def arm(req):
- global nonce,blocked,deadline
  with lock:
-  if not isinstance(req,dict) or set(req)!= {'token','pin','partition'} or req['partition']!=target or req['token']!=nonce:return 409,'Odśwież panel i sprawdź partycję.'
-  why=reason()
+  if not isinstance(req,dict) or not {'token','pin','partition'}<=set(req)<={'token','pin','partition','mode'}:return 409,'Odśwież panel i sprawdź partycję.'
+  p=req['partition'];mode=req.get('mode','away')
+  if not described(p) or mode not in ARM_COMMANDS or req['token']!=ctl(p)['nonce']:return 409,'Odśwież panel i sprawdź partycję.'
+  why=arm_reason(p)
   if why:return 409,why
   pin=req.pop('pin')
-  if not isinstance(pin,str) or len(pin)!=digits or not re.fullmatch('[0-9]+',pin):return 400,'Sprawdź długość kodu.'
-  nonce=secrets.token_urlsafe(24);blocked=time.monotonic()+60;deadline=time.monotonic()+180
-  try:channel.sendall(frame('033'+target+pin))
+  if not valid_pin(pin):return 400,'Sprawdź długość kodu.'
+  c=ctl(p);now=time.monotonic()
+  c['nonce']=secrets.token_urlsafe(24);c['blocked']=now+60;c['deadline']=now+180
+  try:
+   if mode=='away':transmit(ARM_COMMANDS[mode]+p+pin)
+   else:
+    # 031/032 carry no code; the panel answers 900 and the code is sent once with 200.
+    c['pending']=dict(code=pin,expires=now+10);transmit(ARM_COMMANDS[mode]+p)
   except OSError:
-   state['notice']='Nieznany wynik wysyłki. Sprawdź centralę, nie ponawiaj.';return 503,state['notice']
+   c['pending']=None;c['notice']='P'+p+' · Nieznany wynik wysyłki. Sprawdź centralę, nie ponawiaj.';return 503,c['notice']
   finally:pin=None
-  state['notice']='P'+target+' · Wysłano żądanie. Czekam na stan centrali.'
-  event('System',state['notice']);return 202,state['notice']
-disarm_block=disarm_wait=0.0
+  c['notice']='P'+p+' · Wysłano żądanie uzbrojenia ('+{'away':'poza domem','home':'w domu','night':'bez zwłoki wejścia'}[mode]+'). Czekam na stan centrali.'
+  event('System',c['notice'],partition=int(p));return 202,c['notice']
 
-def disarm_reason(status,fresh):
+def disarm_reason(p,status,fresh):
  now=time.monotonic()
- if settings.get('ha_disarming') is not True:return 'Rozbrajanie przez HA jest wyłączone.'
+ if not feature('disarming'):return 'Rozbrajanie zdalne jest wyłączone.'
+ if not described(p):return 'Partycja nie jest opisana w opcji partitions.'
  if not fresh or now<until or digits not in (4,6):return 'Brak gotowej sesji DSC.'
- if status not in ('armed_away','armed_home','pending'):return 'Wymagane czuwanie lub czas na wejście. Użyj klawiatury fizycznej.'
- if 'ALARM' in state['p'].values() or any(z.get('alarm') for z in state['z'].values()) or any(v[0] for k,v in state['faults'].items() if k in ('620','622','624')):return 'Alarm aktywny. Użyj klawiatury fizycznej.'
- if now<disarm_block:return 'Próba już wysłana. Sprawdź klawiaturę fizyczną.'
+ if status not in ('armed_away','armed_home','armed_night','pending'):return 'Wymagane czuwanie lub czas na wejście. Użyj klawiatury.'
+ if partition_alarm(p,tamper=False):return 'Alarm aktywny. Użyj klawiatury.'
+ if now<ctl(p)['disarm_block']:return 'Próba już wysłana. Sprawdź klawiaturę.'
  return ''
 
 def disarm(req):
- global nonce,disarm_block,disarm_wait,deadline
  with lock:
-  info=control_info()
-  if not info.get('disarm_token') or not isinstance(req,dict) or set(req)!={'partition','token','pin'} or req['partition']!=target or req['token']!=info['disarm_token']:return 409,'Sprawdź stan centrali.'
+  if not isinstance(req,dict) or set(req)!={'partition','token','pin'} or not described(req['partition']):return 409,'Sprawdź stan centrali.'
+  p=req['partition'];info=partition_info(p)
+  if not info.get('disarm_token') or req['token']!=info['disarm_token']:return 409,'Sprawdź stan centrali.'
   pin=req.pop('pin')
-  if not isinstance(pin,str) or len(pin)!=digits or not re.fullmatch('[0-9]+',pin):return 400,'Sprawdź długość kodu.'
-  nonce=secrets.token_urlsafe(24);disarm_block=time.monotonic()+60;disarm_wait=time.monotonic()+12;deadline=0
-  try:channel.sendall(frame('040'+target+pin))
+  if not valid_pin(pin):return 400,'Sprawdź długość kodu.'
+  c=ctl(p);now=time.monotonic()
+  c['nonce']=secrets.token_urlsafe(24);c['disarm_block']=now+60;c['disarm_wait']=now+12;c['deadline']=0
+  try:transmit('040'+p+pin)
   except OSError:
-   disarm_wait=0;state['notice']='Nieznany wynik rozbrajania. Sprawdź klawiaturę fizyczną.';return 503,state['notice']
+   c['disarm_wait']=0;c['notice']='P'+p+' · Nieznany wynik rozbrajania. Sprawdź klawiaturę.';return 503,c['notice']
   finally:pin=None
-  state['notice']='P'+target+' · Żądanie rozbrojenia wysłane. Czekam na centralę.'
-  event('System',state['notice']);return 202,state['notice']
+  c['notice']='P'+p+' · Żądanie rozbrojenia wysłane. Czekam na centralę.'
+  event('System',c['notice'],partition=int(p));return 202,c['notice']
+
+def keypad(req):
+ """Forward a single click (or a short key string) exactly like a physical keypad would."""
+ with lock:
+  if not feature('keypad'):return 403,'Klawiatura zdalna jest wyłączona w opcjach DSC Direct.'
+  if not isinstance(req,dict) or set(req)!={'partition','keys'}:return 400,'Format'
+  p=req['partition'];keys=req.pop('keys')
+  if not described(p):return 409,'Partycja nie jest opisana w opcji partitions.'
+  if not isinstance(keys,str) or not KEY_PATTERN.fullmatch(keys):return 400,'Niedozwolony klawisz.'
+  if not session_live():return 409,'Brak sesji TPI.'
+  try:transmit('071'+p+keys)
+  except OSError:return 503,'Nie wysłano klawisza. Sprawdź połączenie z EVL4.'
+  finally:keys=None
+  return 202,'OK'
+
+def bypass(req):
+ with lock:
+  if not feature('bypass'):return 403,'Bypass zdalny jest wyłączony w opcjach DSC Direct.'
+  if not isinstance(req,dict) or set(req)!={'partition','zone','bypass'}:return 400,'Format'
+  p,zone,want=req['partition'],req['zone'],req['bypass']
+  if not described(p):return 409,'Partycja nie jest opisana w opcji partitions.'
+  if not isinstance(zone,str) or not re.fullmatch('[1-9][0-9]?',zone) or int(zone)>64 or not isinstance(want,bool):return 400,'Format'
+  if zone_partitions().get(zone)!=p:return 409,'Linia L'+zone.zfill(2)+' nie jest przypisana do P'+p+'.'
+  if not data_is_fresh():return 409,'Brak aktualnej sesji TPI.'
+  if partition_status(p)!='disarmed':return 409,'Bypass jest możliwy tylko przy rozbrojonej partycji.'
+  c=ctl(p);now=time.monotonic()
+  if now<c['bypass_wait']:return 409,'Poprzednia zmiana bypassu czeka na potwierdzenie.'
+  if state['bypass_known'] and (zone in state['bypassed'])==want:return 200,'Bez zmian.'
+  try:transmit('071'+p+'*1'+zone.zfill(2)+'#')
+  except OSError:return 503,'Nie wysłano. Sprawdź połączenie z EVL4.'
+  c['bypass_wait']=now+10;c['bypass_target']=(zone,want)
+  c['notice']='P'+p+' · '+('Bypass' if want else 'Cofnięcie bypassu')+' L'+zone.zfill(2)+' wysłane. Czekam na raport centrali.'
+  event('System',c['notice'],partition=int(p),zone=int(zone));return 202,c['notice']
+
+def chime(req):
+ with lock:
+  if not feature('chime'):return 403,'Sterowanie gongiem jest wyłączone w opcjach DSC Direct.'
+  if not isinstance(req,dict) or set(req)!={'partition','enabled'} or not isinstance(req['enabled'],bool):return 400,'Format'
+  p=req['partition']
+  if not described(p):return 409,'Partycja nie jest opisana w opcji partitions.'
+  if not session_live():return 409,'Brak sesji TPI.'
+  c=ctl(p);now=time.monotonic()
+  if c['chime'] is req['enabled']:return 200,'Bez zmian.'
+  if now<c['chime_wait']:return 409,'Poprzednia zmiana gongu czeka na potwierdzenie.'
+  try:transmit('071'+p+'*4')
+  except OSError:return 503,'Nie wysłano. Sprawdź połączenie z EVL4.'
+  c['chime_wait']=now+3;return 202,'P'+p+' · Przełączono gong. Czekam na raport centrali.'
+
+def pgm(req):
+ with lock:
+  if not feature('pgm'):return 403,'Wyjścia PGM są wyłączone w opcjach DSC Direct.'
+  if not isinstance(req,dict) or not {'partition','output'}<=set(req)<={'partition','output','pin'}:return 400,'Format'
+  p,output,pin=req['partition'],req['output'],req.pop('pin',None)
+  if not described(p):return 409,'Partycja nie jest opisana w opcji partitions.'
+  if not isinstance(output,str) or output not in pgm_outputs:return 409,'Wyjście PGM nie jest opisane w opcji pgm_outputs.'
+  if pin is not None and not valid_pin(pin):return 400,'Sprawdź długość kodu.'
+  if not session_live():return 409,'Brak sesji TPI.'
+  c=ctl(p);now=time.monotonic()
+  if now<c['pgm_block']:return 409,'Odczekaj chwilę przed kolejnym wyzwoleniem.'
+  c['pgm_block']=now+2
+  if pin:c['pending']=dict(code=pin,expires=now+10)
+  try:transmit('020'+p+output)
+  except OSError:
+   c['pending']=None;return 503,'Nie wysłano. Sprawdź połączenie z EVL4.'
+  finally:pin=None
+  c['notice']='P'+p+' · Wyzwolono '+pgm_outputs[output]+' (PGM '+output+').'
+  event('System',c['notice'],partition=int(p));return 202,c['notice']
+
+def answer_code_request(d):
+ """Reply to 900 once, only for a request this add-on started within the last 10 s."""
+ now=time.monotonic()
+ waiting=[(p,c) for p,c in controls.items() if c['pending'] and c['pending']['expires']>now]
+ match=[x for x in waiting if x[0]==d[:1]] or (waiting if len(waiting)==1 else [])
+ if not match:return False
+ c=match[0][1];code=c['pending']['code'];c['pending']=None
+ try:transmit('200'+(code+'00' if len(code)==4 else code));return True
+ except OSError:return False
+ finally:code=None
 
 def check_disarm(c='',d=''):
- global disarm_wait
- if not disarm_wait:return
- if time.monotonic()>=disarm_wait or not state['live']:msg='Brak potwierdzenia rozbrojenia. Sprawdź klawiaturę.'
- elif (c=='655' and d==target) or (c=='750' and re.fullmatch(target+'[0-9]{4}',d)) or (c=='751' and d==target):msg='Centrala potwierdziła rozbrojenie.'
- elif c in ('501','502','670','671','900') or (c=='654' and d==target):msg='Nie potwierdzono rozbrojenia. Sprawdź klawiaturę.'
- else:return
- disarm_wait=0;state['notice']='P'+target+' · '+msg;event('System',state['notice'])
+ now=time.monotonic()
+ for p,x in controls.items():
+  if not x['disarm_wait']:continue
+  if now>=x['disarm_wait'] or not state['live']:msg='Brak potwierdzenia rozbrojenia. Sprawdź klawiaturę.'
+  elif (c=='655' and d==p) or (c=='750' and re.fullmatch(p+'[0-9]{4}',d)) or (c=='751' and d==p):msg='Centrala potwierdziła rozbrojenie.'
+  elif c in ('501','502','670','671','900') or (c=='654' and d==p):msg='Nie potwierdzono rozbrojenia. Sprawdź klawiaturę.'
+  else:continue
+  x['disarm_wait']=0;x['notice']='P'+p+' · '+msg;event('System',x['notice'],partition=int(p))
+
+def check_bypass(c=''):
+ now=time.monotonic()
+ for p,x in controls.items():
+  if not x['bypass_wait']:continue
+  zone,want=x['bypass_target']
+  if c=='616':
+   ok=(zone in state['bypassed'])==want
+   msg=('Centrala potwierdziła ' if ok else 'Centrala nie zmieniła stanu — może wymagać kodu. Użyj klawiatury: ')+('bypass' if want else 'cofnięcie bypassu')+' L'+zone.zfill(2)+'.'
+  elif now>=x['bypass_wait'] or not state['live']:msg='Brak potwierdzenia bypassu L'+zone.zfill(2)+'. Sprawdź klawiaturę.'
+  else:continue
+  x['bypass_wait']=0;x['bypass_target']=None;x['notice']='P'+p+' · '+msg;event('System',x['notice'],partition=int(p))
 
 def observe(c,d):
- global deadline,nonce
  if settings.get('diagnostics') is True:
   safe=d.upper() if c in ('849','510','511') and re.fullmatch('[0-9a-fA-F]{2}',d) else '…'
   trace.appendleft([stamp(),'TPI','RX '+c+' '+safe,c])
+ now=time.monotonic()
+ for x in controls.values():
+  if x['pending'] and x['pending']['expires']<=now:x['pending']=None
+ if c=='900' and answer_code_request(d):c='900-answered'
  if c in ('673','674','680','912'):
-  if c=='673' and re.fullmatch('[1-8]',d):state['p'][d]=other[c]
-  elif target in state['p']:state['p'][target]=other[c]
-  nonce=secrets.token_urlsafe(24)
- if c in parts and d[:1]==target:nonce=secrets.token_urlsafe(24)
- check_disarm(c,d)
- if not deadline:return
- if time.monotonic()>deadline:
-  deadline=0;state['notice']='Brak potwierdzenia w terminie. Sprawdź stan centrali.'
- elif c in ('501','502','660','670','671','672','900'):
-  state['notice']='Błąd lub żądanie kodu. Sprawdź centralę. Bez automatycznego ponowienia.';deadline=0
- elif d[:1]==target and c in ('652','655','656','654'):
-  state['notice']='P'+target+' · '+state['p'].get(target,'Sprawdź stan')
-  if c!='656':deadline=0
+  if c=='673' and re.fullmatch('[1-8]',d):
+   state['p'][d]=other[c]
+   if d in partition_names:renew(d)
+  else:
+   for p in partition_names:
+    if p in state['p']:state['p'][p]=other[c]
+   renew_all()
+ if c in parts and d[:1] in partition_names:renew(d[:1])
+ check_disarm(c,d);check_bypass(c)
+ for p,x in controls.items():
+  if not x['deadline']:continue
+  if now>x['deadline']:
+   x['deadline']=0;x['notice']='P'+p+' · Brak potwierdzenia w terminie. Sprawdź stan centrali.'
+  elif c in ('501','502','660','670','671','672','900'):
+   x['notice']='P'+p+' · Błąd lub żądanie kodu. Sprawdź centralę. Bez automatycznego ponowienia.';x['deadline']=0
+  elif d[:1]==p and c in ('652','655','656','654'):
+   x['notice']='P'+p+' · '+state['p'].get(p,'Sprawdź stan')
+   if c!='656':x['deadline']=0
 
 def event(group,msg,code='—',**attrs):
  global seq
@@ -177,10 +336,12 @@ def entities():
  for i in state['seen']:
   z=state['z'].get(i,{});title='L'+i.zfill(2)+' · '+labels.get(i,'Linia '+i)
   for field,name in [('open','Naruszenie'),('alarm','Alarm'),('tamper','Sabotaż'),('fault','Usterka')]:put('l'+i+'_'+field,z.get(field),title+' · '+name)
- for i in state['partitions']:
-  put('p'+i,state['p'].get(i),'P'+i+' · Stan')
+ for i in (sorted(partition_names) if partition_names else state['partitions']):
+  # Described partitions become their own HA device, so the "P1 ·" prefix is not needed there.
+  prefix='' if i in partition_names else 'P'+i+' · '
+  put('p'+i,state['p'].get(i),prefix+'Stan')
   for action,title in [('arm','Ostatnie uzbrojenie'),('disarm','Ostatnie rozbrojenie')]:
-   a=state['actions'].get(i+action,{});put('p'+i+'_'+action,a.get('actor'),'P'+i+' · '+title)
+   a=state['actions'].get(i+action,{});put('p'+i+'_'+action,a.get('actor'),prefix+title)
  for k,v in state['faults'].items():put('fault_'+k,v[0],v[1])
  put('latest',queue[-1]['message'][:250] if queue else None,'Ostatnie zdarzenie')
  return result
@@ -198,7 +359,9 @@ def parse(c,d):
   if n!=610 or i in labels or i in state['seen']:
    if i not in state['seen']:state['seen'].append(i);save()
   msg+=' · L'+i.zfill(2)+(' · '+labels[i] if i in labels else '')
-  if len(d)==4:a['partition']=int(d[0]);msg+=' · P'+d[0]
+  if len(d)==4:
+   a['partition']=int(d[0]);msg+=' · P'+d[0]
+   if state['zone_part'].get(i)!=d[0]:state['zone_part'][i]=d[0];save()
  elif c in parts or c=='702':
   if (c=='650' and not re.fullmatch('[1-8]',d)) or not re.fullmatch('[1-8][0-9]*',d):return event('System','Brak poprawnego numeru partycji',c)
   p=d[0];a['partition']=int(p);group='Alarm' if c=='654' else 'Partycja';v=parts.get(c,other.get(c))
@@ -223,25 +386,35 @@ def parse(c,d):
  elif c in ('510','511','849') and re.fullmatch('[A-Fa-f0-9]{2}',d):
   names=['gotowość','czuwanie','pamięć alarmu','blokada linii','usterka','programowanie','pożar','podświetlenie'] if c!='849' else ['wymagany serwis','brak zasilania sieciowego','linia telefoniczna','błąd łączności','awaria linii','sygnał sabotażu linii (zweryfikuj na klawiaturze)','słaba bateria urządzenia','utrata czasu']
   msg+=': '+(', '.join(v for i,v in enumerate(names) if int(d,16)&(1<<i)) or 'brak aktywnych wskazań')
+  if c!='849':state['leds'][c]=int(d,16)
   if c=='849':
    group='Usterka' if int(d,16) else 'Powrót';msg+=' · maska 0x'+d.upper();state['detail']=msg
  elif c=='502' and re.fullmatch('[0-9]{3}',d):msg+=' · numer błędu '+d
  elif c=='616' and re.fullmatch('[0-9a-fA-F]{16}',d):
   bits=int.from_bytes(bytes.fromhex(d),'little');msg+=': '+(', '.join('L'+str(i+1) for i in range(64) if bits>>i&1) or 'brak')
+  state['bypassed']=[str(i+1) for i in range(64) if bits>>i&1];state['bypass_known']=True
+ elif c in ('663','664') and re.fullmatch('[1-8]',d):
+  ctl(d)['chime']=c=='663';ctl(d)['chime_wait']=0;a['partition']=int(d);msg='P'+d+' · '+msg
  if 'partition' in a and c not in ('840','841') and str(a['partition']) not in state['partitions']:state['partitions'].append(str(a['partition']))
  event(group,msg,c,**a)
-def control_info():
- if not re.fullmatch('[1-8]',target):return {}
- value=state['p'].get(target)
- status={parts['650']:'disarmed',parts['651']:'disarmed',parts['653']:'disarmed',parts['655']:'disarmed',parts['656']:'arming',parts['657']:'pending',parts['654']:'triggered',
- 'Uzbrojona • poza domem':'armed_away','Uzbrojona • w domu':'armed_home','Uzbrojona • poza domem bez zwłoki':'armed_away','Uzbrojona • w domu bez zwłoki':'armed_home'}.get(value)
- enabled=settings.get('ha_arming') is True
- fresh=data_is_fresh()
- why=reason() if enabled else 'Sterowanie z HA wyłączone w opcjach DSC Direct.'
- check_disarm()
- refusal=disarm_reason(status,fresh)
- return dict(disarming=settings.get('ha_disarming') is True,disarm_reason=refusal,disarm_token=None if refusal else nonce,partition=target,enabled=enabled,digits=digits,fresh=fresh,status=status if fresh else None,
-             reason=why,token=None if why else nonce,notice=state['notice'],trouble=bool(state['issues']))
+def led_info():
+ """Keypad LEDs (TPI reports them for partition 1 only): on, flash or off."""
+ if '510' not in state['leds']:return {}
+ on=state['leds'].get('510',0);flash=state['leds'].get('511',0)
+ return {n:('flash' if flash>>i&1 else 'on' if on>>i&1 else 'off') for i,n in enumerate(LED_NAMES)}
+def partition_info(p):
+ check_disarm();check_bypass()
+ c=ctl(p);status=partition_status(p);fresh=data_is_fresh()
+ arm_why=arm_reason(p);disarm_why=disarm_reason(p,status,fresh)
+ return dict(name=partition_names[p],state=state['p'].get(p),status=status if fresh else None,fresh=fresh,
+             ready=state['p'].get(p)==parts['650'],alarm=partition_alarm(p),trouble=bool(state['issues']),
+             arm_token=None if arm_why else c['nonce'],arm_reason=arm_why,
+             disarm_token=None if disarm_why else c['nonce'],disarm_reason=disarm_why,
+             chime=c['chime'],notice=c['notice'])
+def control_snapshot():
+ return dict(partitions={p:partition_info(p) for p in sorted(partition_names)},features=features(),digits=digits,
+             zone_partitions=zone_partitions(),bypassed=list(state['bypassed']) if state['bypass_known'] else None,
+             pgm_outputs=dict(pgm_outputs),keypad_leds=led_info())
 
 def diagnostic_info():
  age=round(max(0,time.monotonic()-received),1) if received else None
@@ -253,25 +426,29 @@ def diagnostic_info():
              trace=list(trace) if settings.get('diagnostics') is True else [],
              zone_types_invalid=zone_types_invalid,
              zones_seen=len(state['seen']),partitions=list(state['partitions']),
+             described_partitions=sorted(partition_names),zone_partitions=zone_partitions(),features=features(),
              boot=boot,seq=seq)
+
+ACTIONS={'/arm':('arming',arm),'/disarm':('disarming',disarm),'/keypad':('keypad',keypad),'/bypass':('bypass',bypass),'/chime':('chime',chime),'/pgm':('pgm',pgm)}
+def read_json(handler):
+ if handler.headers.get_content_type()!='application/json' or handler.headers.get('Transfer-Encoding'):raise ValueError
+ handler.connection.settimeout(4);n=int(handler.headers.get('Content-Length','0'))
+ if not 1<=n<=256:raise ValueError
+ return json.loads(handler.rfile.read(n))
 
 class Bridge(BaseHTTPRequestHandler):
  def respond(self,status,msg):
   b=json.dumps({'message':msg}).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
  def do_POST(self):
   self.close_connection=True
-  flag={'/arm':'ha_arming','/disarm':'ha_disarming'}.get(self.path)
-  if not flag or not key or len(key)<32 or not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+key).encode()) or settings.get(flag) is not True:return self.respond(403,'Niedostępne')
-  if self.headers.get_content_type()!='application/json' or self.headers.get('Transfer-Encoding'):return self.respond(400,'Format')
-  try:
-   self.connection.settimeout(4);n=int(self.headers.get('Content-Length','0'))
-   if not 1<=n<=256:raise ValueError
-   req=json.loads(self.rfile.read(n))
-  except (ValueError,OSError):return self.respond(400,'Format')
-  with lock:
-   if flag=='ha_disarming':status,msg=disarm(req)
-   elif control_info().get('token'):status,msg=arm(req)
-   else:status,msg=409,'Sprawdź gotowość'
+  action=ACTIONS.get(self.path)
+  # Read the bounded body first so early refusals are not seen by the client as a reset connection.
+  try:req=read_json(self)
+  except (ValueError,OSError):req=None
+  if not action or not key or len(key)<32 or not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+key).encode()):return self.respond(403,'Niedostępne')
+  if not feature(action[0]):return self.respond(403,'Funkcja wyłączona w opcjach aplikacji DSC Direct (ha_'+action[0]+').')
+  if req is None:return self.respond(400,'Format')
+  status,msg=action[1](req)
   self.respond(status,msg)
  def log_message(self,*a):pass
  def do_GET(self):
@@ -292,12 +469,13 @@ class Bridge(BaseHTTPRequestHandler):
     elif not cursor and seq>len(queue):
      events_gap=True
     data=dict(api_version=API_VERSION,addon_version=ADDON_VERSION,
-              control=control_info(),boot=boot,seq=seq,
+              boot=boot,seq=seq,
               live=session_live(),data_fresh=data_is_fresh(),
               last_received=state['last'],freshness_threshold_seconds=DATA_FRESH_SECONDS,
               items=entities(),zone_types=zone_types,
               events=[x for x in queue if x['seq']>after],
               events_gap=events_gap,actions=state['actions'])
+    data.update(control_snapshot())
     data.update(snapshot_metrics())
    b=json.dumps(data).encode()
   self.send_response(200);self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)))
@@ -307,8 +485,11 @@ cache=Path('/data/dsc/detected.json')
 def restore(host):
  try:
   old=json.loads(cache.read_text())
-  if old['host']==host:state['seen']=[str(i) for i in range(1,65) if str(i) in old['lines']]
- except (OSError,ValueError,TypeError,KeyError):pass
+  if old['host']==host:
+   state['seen']=[str(i) for i in range(1,65) if str(i) in old['lines']]
+   learned=old.get('zone_partitions',{})
+   state['zone_part']={z:p for z,p in learned.items() if re.fullmatch('[1-9][0-9]?',str(z)) and int(z)<=64 and re.fullmatch('[1-8]',str(p))}
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
  for i in labels:
   if i not in state['seen']:state['seen'].append(i)
  for i in zone_types:
@@ -316,7 +497,7 @@ def restore(host):
 def save():
  try:
   if not cache.parent.exists():return
-  temp=cache.with_suffix('.tmp');temp.write_text(json.dumps(dict(host=state['host'],lines=state['seen'])));temp.replace(cache)
+  temp=cache.with_suffix('.tmp');temp.write_text(json.dumps(dict(host=state['host'],lines=state['seen'],zone_partitions=state['zone_part'])));temp.replace(cache)
  except OSError:print('Brak zapisu listy linii',flush=True)
 def connection_options(opts):
  host=str(ipaddress.IPv4Address(str(opts.get('evl_host','')).strip()))
@@ -336,7 +517,7 @@ def worker(opts,sleep=time.sleep):
  delay=10
  while True:
   with lock:
-   state.update(live=False,status='Łączenie z EVL4…',host=host,z={},p={},issues={},partitions=[],faults={},last='');restore(host)
+   state.update(live=False,status='Łączenie z EVL4…',host=host,z={},p={},issues={},partitions=[],faults={},last='',leds={},bypassed=[],bypass_known=False);restore(host)
   result=read_session(generation,host,port,pwd)
   if result=='stop':return
   if result=='lost':delay=10
@@ -344,7 +525,7 @@ def worker(opts,sleep=time.sleep):
   sleep(delay);delay=min(300,delay*2)
 
 def read_session(g,host,port,password):
- global channel,received,until,deadline,nonce
+ global channel,received,until
  sent=online=False;phase='TCP'
  try:
   print('TCP: łączenie z EVL4, port',port,flush=True)
@@ -371,7 +552,7 @@ def read_session(g,host,port,password):
       if not online:
        if c=='505' and d=='3' and not sent:phase='Logowanie';start=now;sent=True;sock.sendall(frame('005'+password));password=''
        elif c=='505' and d=='1' and sent:
-        channel=sock;received=time.monotonic();record_connected_session(received);until=received+10;nonce=secrets.token_urlsafe(24);state.update(sync=[],detail='');trace.clear()
+        channel=sock;received=time.monotonic();record_connected_session(received);until=received+10;renew_all();state.update(sync=[],detail='');trace.clear()
         online=True;phase='Sesja TPI';print('TPI: zalogowano. Pobieram stany.',flush=True);sock.sendall(frame('001'));state.update(status='Połączono',live=True,last=stamp());event('System','Połączono • pobieranie stanów')
        elif c=='505':raise PermissionError
        else:continue
@@ -381,8 +562,10 @@ def read_session(g,host,port,password):
  except Exception as e:
   with lock:
    if g!=generation:return
-   channel=None;state['live']=False;check_disarm()
-   if deadline:state['notice']='Utrata sesji. Sprawdź wynik na klawiaturze.';deadline=0
+   channel=None;state['live']=False;check_disarm();check_bypass()
+   for p,x in controls.items():
+    x['pending']=None
+    if x['deadline']:x['notice']='P'+p+' · Utrata sesji. Sprawdź wynik na klawiaturze.';x['deadline']=0
    result='lost' if online else 'retry'
    if isinstance(e,PermissionError) and phase=='Logowanie':
     detail='EVL4 nie zaakceptował logowania. Sprawdź lokalne hasło i zrestartuj aplikację.';result='stop'
@@ -409,21 +592,22 @@ class Web(BaseHTTPRequestHandler):
   self.end_headers();self.wfile.write(b)
  def do_POST(self):
   self.close_connection=True
-  if not self.valid() or self.path!='/arm' or self.headers.get('X-Panel')!='1' or self.headers.get('Content-Type')!='application/json' or self.headers.get('Transfer-Encoding') or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':return self.reply({},403)
-  try:
-   self.connection.settimeout(4);n=int(self.headers.get('Content-Length','0'))
-   if not 1<=n<=256:raise ValueError
-   req=json.loads(self.rfile.read(n))
-  except (ValueError,OSError):return self.reply({},400)
-  status,msg=arm(req);return self.reply({'message':msg},status)
+  action=ACTIONS.get(self.path)
+  try:req=read_json(self)
+  except (ValueError,OSError):req=None
+  if not self.valid() or not action or self.headers.get('X-Panel')!='1' or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':return self.reply({},403)
+  if not feature(action[0]):return self.reply({'message':'Funkcja wyłączona w opcjach DSC Direct.'},403)
+  if req is None:return self.reply({},400)
+  status,msg=action[1](req);return self.reply({'message':msg},status)
  def valid(self):return self.client_address[0]==SUPERVISOR
  def do_GET(self):
   if not self.valid():return self.reply({},403)
   if self.path=='/':return self.reply(Path(__file__).with_name('DSC.html').read_bytes())
   if self.path=='/state' and self.headers.get('X-Panel')=='1':
    with lock:
-    data=json.loads(json.dumps(state));why=reason()
-    data.update(reason=why,target=target,digits=digits,token=None if why else nonce,trace=list(trace),diag=settings.get('diagnostics') is True,live=session_live(),data_fresh=data_is_fresh())
+    data=json.loads(json.dumps(state))
+    data.update(control_snapshot())
+    data.update(trace=list(trace),diag=settings.get('diagnostics') is True,live=session_live(),data_fresh=data_is_fresh())
     data['z']={k:data['z'].get(k,{}) for k in state['seen']}
    return self.reply(data)
   if self.path=='/diagnostics' and self.headers.get('X-Panel')=='1':
