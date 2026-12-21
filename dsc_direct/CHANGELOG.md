@@ -1,3 +1,6 @@
+# 2.5.0
+Versioned bridge snapshots, explicit data freshness, cursor-gap reporting, redacted diagnostic export, connection/storage metrics, and 4-or-6 PIN validation. Added manual per-zone device-type mapping, a partition history filter and Lovelace examples; TPI does not report configured zone types.
+
 # 2.4.2
 Opcjonalne rozbrajanie przez encję HA, niezależne od uzbrajania.
 # 2.4.1

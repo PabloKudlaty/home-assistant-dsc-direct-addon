@@ -19,12 +19,17 @@ configuration:
   labels:
     name: Nazwy linii
     description: 'Przykład: 1=Drzwi;2=Salon'
+  zone_types:
+    name: Ręczne typy urządzeń linii
+    description: 'To tylko ręczne oznaczenia; TPI nie podaje typu linii. Przykład: 1=door;2=motion'
   arm_partition:
     name: Partycja klawiatury (0 wyłącza uzbrajanie, 1–8 wybiera partycję)
   pin_length:
-    name: Długość PIN-u DSC (4 lub 6; 5 blokuje klawiaturę)
+    name: Długość PIN-u DSC (4 lub 6)
+    description: Dozwolone są wyłącznie wartości 4 lub 6; wcześniejsze wartości liczbowe są obsługiwane.
   diagnostics:
     name: Diagnostyka TPI bez kodów użytkowników
+    description: Włącza lokalny, zamaskowany ślad i eksport diagnostyczny; bez PIN-ów i haseł.
   ha_arming:
     name: Uzbrajanie przez encję Home Assistant (wymaga kodu DSC)
   ha_disarming:

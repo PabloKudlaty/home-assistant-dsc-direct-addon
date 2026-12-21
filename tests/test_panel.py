@@ -24,4 +24,27 @@ class Tests(unittest.TestCase):
  def test_storage(self):
   with tempfile.TemporaryDirectory() as t:
    f=Path(t)/'db';m.history(f,'test');m.until=time.monotonic()+10;m.parse('610','003');self.assertTrue(m.state['sync']);m.parse('609','003');m.parse('610','003');m.parse('700','10002');m.DB.close();m.history(f,'test');self.assertEqual([r[3] for r in m.state['events']],['700','610','609']);m.DB.close();m.DB=None
+ def test_shared_freshness_boundary(self):
+  self.assertTrue(m.session_live());self.assertTrue(m.data_is_fresh(m.received+30))
+  self.assertFalse(m.data_is_fresh(m.received+30.001))
+  m.received=time.monotonic()-30.1
+  self.assertTrue(m.session_live());self.assertFalse(m.data_is_fresh())
+  self.assertFalse(m.control_info()['fresh']);self.assertIn('Brak aktualnej sesji',m.reason())
+ def test_manual_zone_types(self):
+  self.assertEqual(m.zone_type_mapping('1=door;02=MOTION'),{'1':'door','2':'motion'})
+  for value in ('0=door','65=motion','1=unknown','1=door;01=motion'):
+   with self.assertRaises(ValueError):m.zone_type_mapping(value)
+  self.assertEqual(m.parse_zone_types('1=motion'),({'1':'motion'},False))
+  self.assertEqual(m.parse_zone_types('1=unknown'),({},True))
+ def test_reconnect_count_tracks_authenticated_sessions(self):
+  previous=(m.connected_once,m.reconnect_count,m.connection_started)
+  try:
+   m.connected_once=False;m.reconnect_count=0
+   m.record_connected_session(now=10)
+   self.assertEqual(m.reconnect_count,0)
+   m.record_connected_session(now=20)
+   m.record_connected_session(now=30)
+   self.assertEqual(m.reconnect_count,2);self.assertEqual(m.connection_started,30)
+  finally:
+   m.connected_once,m.reconnect_count,m.connection_started=previous
 if __name__=='__main__':unittest.main()

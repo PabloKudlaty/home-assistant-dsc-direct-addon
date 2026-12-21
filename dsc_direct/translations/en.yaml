@@ -19,12 +19,17 @@ configuration:
   labels:
     name: Zone labels
     description: 'Example: 1=Door;2=Hall'
+  zone_types:
+    name: Manual zone device types
+    description: 'Manual metadata only; TPI does not provide zone types. Example: 1=door;2=motion'
   arm_partition:
     name: Keypad partition (0 disables arming, 1–8 selects partition)
   pin_length:
-    name: DSC PIN length (4 or 6; 5 disables keypad)
+    name: DSC PIN length (4 or 6)
+    description: Only 4 or 6 are accepted; existing numeric values remain supported.
   diagnostics:
     name: Redacted TPI diagnostics
+    description: Enables a local redacted trace and diagnostic export; it never includes PINs or passwords.
   ha_arming:
     name: Enable arming from Home Assistant (DSC code required)
   ha_disarming:

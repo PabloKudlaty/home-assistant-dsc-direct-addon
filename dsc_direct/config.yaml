@@ -1,5 +1,5 @@
 name: DSC Direct
-version: '2.4.2'
+version: '2.5.0'
 slug: dsc_direct
 description: Monitor DSC przez lokalną sesję TPI z EVL4
 arch: [amd64, aarch64]
@@ -15,7 +15,7 @@ options:
   ha_disarming: false
   ha_arming: false
   arm_partition: 0
-  pin_length: 4
+  pin_length: '4'
   diagnostics: false
   evl_host: ""
   evl_port: 4025
@@ -23,11 +23,12 @@ options:
   bridge_key: ""
   aliases: ""
   labels: ""
+  zone_types: ""
 schema:
   ha_disarming: bool
   ha_arming: bool
   arm_partition: int(0,8)
-  pin_length: int(4,6)
+  pin_length: match(^[46]$)
   diagnostics: bool
   evl_host: str
   evl_port: port
@@ -35,3 +36,4 @@ schema:
   bridge_key: password
   aliases: str?
   labels: str?
+  zone_types: str?

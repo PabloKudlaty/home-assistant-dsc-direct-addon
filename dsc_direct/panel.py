@@ -3,6 +3,10 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime
 SUPERVISOR='172.30.32.2'
+API_VERSION=1
+ADDON_VERSION='2.5.0'
+DATA_FRESH_SECONDS=30
+ZONE_TYPES={'door','motion','smoke','glass_break','water','other'}
 lock=threading.RLock(); generation=0
 state=dict(status='Rozłączono',live=False,z={},p={},issues={},events=[],host='',last='')
 def stamp():return datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %z')
@@ -25,16 +29,33 @@ def mapping(text,limit):
   if not sep or not re.fullmatch('[0-9]{1,4}',a) or not 1<=int(a)<=limit or not b.isprintable() or not 1<=len(b)<=40 or b.isnumeric() or str(int(a)) in out:raise ValueError('Sprawdź format nazw lub powtórzony numer w opcjach DSC Direct')
   out[str(int(a))]=b
  return out
-aliases=mapping(settings.get('aliases'),9999);labels=mapping(settings.get('labels'),64)
-state.update(bridge_host=socket.gethostname(),actions={},labels=labels,seen=[],faults={},partitions=[])
+def zone_type_mapping(text):
+ out=mapping(text,64)
+ for zone,kind in out.items():
+  kind=kind.lower()
+  if kind not in ZONE_TYPES:raise ValueError('Typ linii musi być jednym z: door, motion, smoke, glass_break, water, other')
+  out[zone]=kind
+ return out
+def parse_zone_types(text):
+ try:return zone_type_mapping(text),False
+ except (AttributeError,TypeError,ValueError):return {},True
+aliases=mapping(settings.get('aliases'),9999);labels=mapping(settings.get('labels'),64);zone_types,zone_types_invalid=parse_zone_types(settings.get('zone_types'))
+state.update(bridge_host=socket.gethostname(),actions={},labels=labels,zone_types=zone_types,zone_types_invalid=zone_types_invalid,seen=[],faults={},partitions=[])
 boot=secrets.token_hex(10);seq=0;queue=deque(maxlen=500)
 import sqlite3
 DB=None
 channel=None
 until=received=blocked=deadline=0
+connection_started=0.0
+reconnect_count=0
+connected_once=False
 nonce=secrets.token_urlsafe(24)
 target=str(settings.get('arm_partition',0))
-digits=settings.get('pin_length',4)
+try:
+ raw_digits=settings.get('pin_length',4)
+ digits=int(raw_digits) if str(raw_digits) in ('4','6') else 0
+except (TypeError,ValueError):
+ digits=0
 trace=deque(maxlen=100)
 state.update(sync=[],notice='',storage='')
 def history(path,host):
@@ -52,10 +73,22 @@ def persist(row):
    DB.execute('INSERT INTO journal VALUES(?,?,?,?,?)',(state['host'],*row))
    DB.execute('DELETE FROM journal WHERE rowid <= (SELECT max(rowid) FROM journal)-1000')
  except sqlite3.Error:state['storage']='Błąd zapisu historii. Sprawdź wolne miejsce.'
+def session_live():
+ return bool(state['live'] and channel is not None)
+def data_is_fresh(now=None):
+ return session_live() and received>0 and (time.monotonic() if now is None else now)-received<=DATA_FRESH_SECONDS
+def record_connected_session(now=None):
+ global connection_started,reconnect_count,connected_once
+ if connected_once:reconnect_count+=1
+ connected_once=True
+ connection_started=time.monotonic() if now is None else now
+def snapshot_metrics():
+ uptime=int(max(0,time.monotonic()-connection_started)) if session_live() and connection_started else 0
+ return dict(storage_problem=bool(state.get('storage')),connection_uptime_seconds=uptime,reconnect_count=max(0,int(reconnect_count)))
 def reason():
  now=time.monotonic()
  if not re.fullmatch('[1-8]',target) or digits not in (4,6):return 'Klawiatura wyłączona. W konfiguracji wybierz partycję i długość PIN-u (4 lub 6).'
- if not state['live'] or channel is None or now-received>30:return 'Brak aktualnej sesji TPI.'
+ if not data_is_fresh(now):return 'Brak aktualnej sesji TPI.'
  if now<until:return 'Trwa synchronizacja.'
  if now<blocked or now<deadline:return 'Odczekaj przed kolejną próbą. Sprawdź stan na klawiaturze.'
  if state['p'].get(target)!=parts['650']:return 'Wymagana gotowość partycji P'+target+' bez wymuszenia.'
@@ -203,12 +236,24 @@ def control_info():
  status={parts['650']:'disarmed',parts['651']:'disarmed',parts['653']:'disarmed',parts['655']:'disarmed',parts['656']:'arming',parts['657']:'pending',parts['654']:'triggered',
  'Uzbrojona • poza domem':'armed_away','Uzbrojona • w domu':'armed_home','Uzbrojona • poza domem bez zwłoki':'armed_away','Uzbrojona • w domu bez zwłoki':'armed_home'}.get(value)
  enabled=settings.get('ha_arming') is True
- fresh=state['live'] and channel is not None and time.monotonic()-received<=30
+ fresh=data_is_fresh()
  why=reason() if enabled else 'Sterowanie z HA wyłączone w opcjach DSC Direct.'
  check_disarm()
  refusal=disarm_reason(status,fresh)
  return dict(disarming=settings.get('ha_disarming') is True,disarm_reason=refusal,disarm_token=None if refusal else nonce,partition=target,enabled=enabled,digits=digits,fresh=fresh,status=status if fresh else None,
              reason=why,token=None if why else nonce,notice=state['notice'],trouble=bool(state['issues']))
+
+def diagnostic_info():
+ age=round(max(0,time.monotonic()-received),1) if received else None
+ return dict(api_version=API_VERSION,addon_version=ADDON_VERSION,generated_at=stamp(),
+             live=session_live(),data_fresh=data_is_fresh(),data_age_seconds=age,
+             freshness_threshold_seconds=DATA_FRESH_SECONDS,last_received=state['last'],
+             status=state['status'],detail=state.get('detail',''),storage=state.get('storage',''),
+             diagnostics_enabled=settings.get('diagnostics') is True,
+             trace=list(trace) if settings.get('diagnostics') is True else [],
+             zone_types_invalid=zone_types_invalid,
+             zones_seen=len(state['seen']),partitions=list(state['partitions']),
+             boot=boot,seq=seq)
 
 class Bridge(BaseHTTPRequestHandler):
  def respond(self,status,msg):
@@ -231,11 +276,33 @@ class Bridge(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def do_GET(self):
   if not key or len(key)<32 or not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+key).encode()):return self.send_error(403)
-  if self.path!='/snapshot':return self.send_error(404)
-  cursor=self.headers.get('X-Cursor','');old,_,num=cursor.partition(':');after=int(num) if old==boot and re.fullmatch('[0-9]{1,16}',num) else 0
+  if self.path not in ('/snapshot','/diagnostics'):return self.send_error(404)
   with lock:
-   b=json.dumps(dict(control=control_info(),boot=boot,seq=seq,live=state['live'],items=entities(),events=[x for x in queue if x['seq']>after],actions=state['actions'])).encode()
-  self.send_response(200);self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+   if self.path=='/diagnostics':
+    data=diagnostic_info()
+   else:
+    cursor=self.headers.get('X-Cursor','')
+    match=re.fullmatch(r'([0-9a-f]{20}):([0-9]{1,16})',cursor) if cursor else None
+    after=int(match.group(2)) if match else 0
+    oldest=queue[0]['seq'] if queue else seq+1
+    events_gap=bool(cursor and not match)
+    if match:
+     if match.group(1)!=boot or after>seq or after<oldest-1:events_gap=True
+     if match.group(1)!=boot or after>seq:after=0
+    elif not cursor and seq>len(queue):
+     events_gap=True
+    data=dict(api_version=API_VERSION,addon_version=ADDON_VERSION,
+              control=control_info(),boot=boot,seq=seq,
+              live=session_live(),data_fresh=data_is_fresh(),
+              last_received=state['last'],freshness_threshold_seconds=DATA_FRESH_SECONDS,
+              items=entities(),zone_types=zone_types,
+              events=[x for x in queue if x['seq']>after],
+              events_gap=events_gap,actions=state['actions'])
+    data.update(snapshot_metrics())
+   b=json.dumps(data).encode()
+  self.send_response(200);self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)))
+  if self.path=='/diagnostics':self.send_header('Content-Disposition','attachment; filename="dsc-direct-diagnostics.json"')
+  self.end_headers();self.wfile.write(b)
 cache=Path('/data/dsc/detected.json')
 def restore(host):
  try:
@@ -243,6 +310,8 @@ def restore(host):
   if old['host']==host:state['seen']=[str(i) for i in range(1,65) if str(i) in old['lines']]
  except (OSError,ValueError,TypeError,KeyError):pass
  for i in labels:
+  if i not in state['seen']:state['seen'].append(i)
+ for i in zone_types:
   if i not in state['seen']:state['seen'].append(i)
 def save():
  try:
@@ -302,8 +371,8 @@ def read_session(g,host,port,password):
       if not online:
        if c=='505' and d=='3' and not sent:phase='Logowanie';start=now;sent=True;sock.sendall(frame('005'+password));password=''
        elif c=='505' and d=='1' and sent:
-        channel=sock;received=time.monotonic();until=received+10;nonce=secrets.token_urlsafe(24);state.update(sync=[],detail='');trace.clear()
-        online=True;phase='Sesja TPI';print('TPI: zalogowano. Pobieram stany.',flush=True);sock.sendall(frame('001'));state.update(status='Połączono',live=True);event('System','Połączono • pobieranie stanów')
+        channel=sock;received=time.monotonic();record_connected_session(received);until=received+10;nonce=secrets.token_urlsafe(24);state.update(sync=[],detail='');trace.clear()
+        online=True;phase='Sesja TPI';print('TPI: zalogowano. Pobieram stany.',flush=True);sock.sendall(frame('001'));state.update(status='Połączono',live=True,last=stamp());event('System','Połączono • pobieranie stanów')
        elif c=='505':raise PermissionError
        else:continue
       else:
@@ -334,8 +403,10 @@ def read_session(g,host,port,password):
    state.update(live=False,status=msg);event('System',msg);print(msg,flush=True);return result
 class Web(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
- def reply(self,obj,code=200):
-  page=isinstance(obj,bytes);b=obj if page else json.dumps(obj).encode();self.send_response(code);self.send_header('Content-Type',('text/html' if page else 'application/json')+'; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'");self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+ def reply(self,obj,code=200,download=False):
+  page=isinstance(obj,bytes);b=obj if page else json.dumps(obj).encode();self.send_response(code);self.send_header('Content-Type',('text/html' if page else 'application/json')+'; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'");self.send_header('Content-Length',str(len(b)))
+  if download:self.send_header('Content-Disposition','attachment; filename="dsc-direct-diagnostics.json"')
+  self.end_headers();self.wfile.write(b)
  def do_POST(self):
   self.close_connection=True
   if not self.valid() or self.path!='/arm' or self.headers.get('X-Panel')!='1' or self.headers.get('Content-Type')!='application/json' or self.headers.get('Transfer-Encoding') or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':return self.reply({},403)
@@ -352,9 +423,12 @@ class Web(BaseHTTPRequestHandler):
   if self.path=='/state' and self.headers.get('X-Panel')=='1':
    with lock:
     data=json.loads(json.dumps(state));why=reason()
-    data.update(reason=why,target=target,digits=digits,token=None if why else nonce,trace=list(trace),diag=settings.get('diagnostics') is True)
+    data.update(reason=why,target=target,digits=digits,token=None if why else nonce,trace=list(trace),diag=settings.get('diagnostics') is True,live=session_live(),data_fresh=data_is_fresh())
     data['z']={k:data['z'].get(k,{}) for k in state['seen']}
    return self.reply(data)
+  if self.path=='/diagnostics' and self.headers.get('X-Panel')=='1':
+   with lock:data=diagnostic_info()
+   return self.reply(data,download=True)
   self.reply({},404)
 if __name__=='__main__':
  if not re.fullmatch('[A-Za-z0-9_-]{32,128}',key):raise SystemExit('Ustaw bridge_key: 32–128 losowych znaków A-Z a-z 0-9 _ -')
