@@ -1,62 +1,241 @@
-<!doctype html><html lang="pl" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>DSC • Panel domu</title><style>
-:root{--bg:#09121d;--card:#111f2e;--border:#26394b;--text:#eef6ff;--muted:#a2b6cb;--green:#51e1be;--gold:#ffca74;--red:#ff8793;--blue:#8ebeff;--shade:#163337;color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}main{max-width:1180px;margin:auto;padding:28px 4%}header,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-block-end:26px}.brand{display:flex;gap:14px;align-items:center}svg{width:44px;color:var(--green)}h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:-.7px}h2{font-size:18px}h3{font-size:15px;color:var(--muted)}small,.muted,time{color:var(--muted);font-size:13px}button,input,select{font:inherit;border:1px solid var(--border);border-radius:9px;padding:10px 14px;background:var(--bg);color:var(--text);max-width:100%}button{cursor:pointer;font-weight:600}button:hover,input:focus,select:focus{border-color:var(--green)}.primary{background:var(--green);color:var(--bg)}section,.box{border:1px solid var(--border);background:var(--card);border-radius:17px;padding:21px;margin-block-end:16px;color:var(--text)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.box{display:grid;gap:6px;align-content:start}.box b{font-size:22px;line-height:1.28}.cap{font-size:11px;letter-spacing:1.6px;font-weight:700;color:var(--muted);text-transform:uppercase}.ok{color:var(--green)}.warn{color:var(--gold)}.bad{color:var(--red)}#banner{border-inline-start:4px solid currentColor;padding:12px 16px;margin-block-end:16px;background:var(--card);border-radius:6px}#zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-block-start:18px;max-height:520px;overflow:auto}#zones h3{grid-column:1/-1;margin-block-start:8px}.zone{background:var(--bg);padding:15px;border-radius:10px;display:grid;gap:4px}.zone b{overflow-wrap:anywhere}.zone small{font-family:monospace}.zone button{padding:6px 10px;font-size:13px;justify-self:start}.tools{justify-content:start;margin-block:16px}.tools input{flex:1;min-width:140px}#log{max-height:490px;overflow:auto}.entry{display:grid;grid-template-columns:160px 100px 1fr 44px;gap:10px;align-items:center;padding:13px 0;border-block-start:1px solid var(--border)}time,code{font-variant-numeric:tabular-nums}code{color:var(--blue)}#alerts:not(:empty){padding:12px 0;font-weight:bold}footer{margin-block-end:24px}
-[hidden]{display:none!important}button:disabled{opacity:.55;cursor:not-allowed}.tabs{display:flex;flex-wrap:wrap;gap:7px;margin-block:16px}.tabs [aria-pressed=true]{color:var(--green);border-color:var(--green)}
-#pad{display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:22px;align-items:start}#lcd{background:#0d2a22;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-family:monospace;min-block-size:64px;display:grid;gap:2px}#lcd b{font-size:16px}#typed{color:var(--green);letter-spacing:6px;min-block-size:22px}
-#leds{display:flex;flex-wrap:wrap;gap:6px;margin-block:10px}.led{font-size:12px;padding:3px 9px;border-radius:20px;border:1px solid var(--border);color:var(--muted)}.led.on{color:var(--bg);background:var(--green);border-color:var(--green)}.led.flash{color:var(--bg);background:var(--gold);border-color:var(--gold);animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
-#keys{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-block:12px}#keys button{min-block-size:56px;font-size:22px}#keys button.hit{background:var(--green);color:var(--bg)}#fkeys,#emerg,#extras{display:flex;flex-wrap:wrap;gap:7px;margin-block:8px}#fkeys button,#emerg button{flex:1;min-inline-size:64px;font-size:13px;padding:8px}#emerg button{border-color:var(--red);color:var(--red)}#emerg button.hold{background:var(--red);color:var(--bg)}#side p{margin-block:6px}
-@media(max-width:720px){.grid,#pad{grid-template-columns:1fr;gap:0}.box,section{padding:15px}.entry{grid-template-columns:1fr auto auto;gap:5px}.entry span{grid-row:2;grid-column:1/-1}.tools>*{flex:auto}h1{font-size:21px}main{padding-block:18px}}</style></head><body><main><header><div class="brand"><svg viewBox="0 0 48 52" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M24 3 44 11V23Q44 39 24 49Q4 39 4 23V11Z"/><path d="M9 26H17L21 16 27 34 31 26H39"/></svg><div><h1>DSC Direct</h1><small>3.0.1 · DSC 5501Z &nbsp; / &nbsp; EnvisaLink EVL4</small></div></div><div class="row"><button id="demo">Pokaż demo</button></div></header>
-<div id="banner" role="status" class="warn">Brak danych</div><div class="grid"><div class="box"><span class="cap">Mieszkania</span><b id="part">—</b></div><div class="box"><span class="cap">Naruszone linie</span><b id="opened">—</b><small id="count"></small></div><div class="box"><span class="cap">Ostatni odbiór TPI</span><b id="last">—</b><small id="host"></small></div></div>
-<section id="control"><div class="row"><h2 id="keytitle">Klawiatura DSC</h2></div><div class="tabs" id="ptabs" role="group" aria-label="Mieszkanie"></div>
-<div id="pad"><div><div id="lcd" aria-live="polite"><b id="lcdState">—</b><span id="typed" aria-label="Liczba wpisanych cyfr"></span></div><div id="leds"></div><div id="keys" role="group" aria-label="Klawiatura"></div><div id="fkeys" role="group" aria-label="Klawisze funkcyjne"></div><div id="emerg" role="group" aria-label="Klawisze alarmowe (przytrzymaj 2 s)"></div></div>
-<div id="side"><p id="reason" class="warn"></p><p id="note" role="status"></p><p class="muted">Każde kliknięcie jest od razu wysyłane do centrali jak z klawiatury fizycznej. Kod wpisujesz cyframi, np. kod = rozbrojenie, <b>*1</b> bypass, <b>*4</b> gong, <b>*7</b> wyjścia. F/A/P przytrzymaj 2 s.</p><div id="extras"></div><p id="detail" class="warn"></p><p id="disk" class="bad"></p></div></div></section>
-<section><h2>Ostatnie operacje według kont DSC</h2><p class="muted">Numer wskazuje użyte konto, nie potwierdza tożsamości osoby. Stan partycji jest raportowany oddzielnie.</p><div id="users"></div></section><section><div class="row"><h2>Stan linii według mieszkań</h2><select aria-label="Widok linii" id="view"><option>Wszystkie linie</option><option>Tylko aktywne</option></select></div><div class="bad" id="alerts"></div><div id="zones"></div></section>
-<section><div class="row"><h2>Dziennik zdarzeń <small id="total"></small></h2><button id="csv">Eksport CSV ↓</button></div><div class="tabs" id="tabs"><button>Historia</button><button>Uzbrojenia i rozbrojenia</button><button>Synchronizacja</button><button>Diagnostyka</button></div><button id="exportDiag" hidden></button><div class="tools"><input type="search" id="q" placeholder="Szukaj zdarzenia, L1, P1 lub kodu…" aria-label="Szukaj"><select id="group" aria-label="Kategoria"><option value="">Wszystkie zdarzenia</option><option>Alarm</option><option>Usterka</option><option>Linia</option><option>Partycja</option><option>Powrót</option><option>System</option><option>TPI</option></select><select id="partitionFilter" aria-label="Filtr partycji"><option value="">Wszystkie partycje</option><option value="none">Zdarzenia bez partycji</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option><option value="5">P5</option><option value="6">P6</option><option value="7">P7</option><option value="8">P8</option></select></div><div id="log"></div></section><footer class="muted"><div id="bridge"></div>Ustawienia połączenia, mieszkań i funkcji: Aplikacje → DSC Direct → Konfiguracja. • Czas aplikacji z przesunięciem UTC • Do 1000 wpisów lokalnie. Eksport obejmuje wszystkie wpisy z bieżącego filtra bez grupowania. Brak wpisu nie potwierdza braku alarmu.</footer></main>
-
+<!doctype html><html lang="pl" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DSC • Panel domu</title><style>
+:root{--wall:#d9d2c3;--wall2:#cfc6b4;--plastic:#efebe1;--plastic2:#e2dccf;--ink:#3b3328;--muted:#7a6f5f;--accent:#b5452f;--ok:#3c8d3f;--warn:#b77a08;--bad:#c0392b;--paper:#f6f2e6;--bar:#dfe9d6;--printink:#333;--tab1:#f7e9b8;--tab2:#ead79a;--tabink:#3b3328;--font:"Trebuchet MS",Verdana,sans-serif;--mono:"Lucida Console","Courier New",monospace;--hand:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;color-scheme:light}
+body.crt{--wall:#0b0f0c;--wall2:#0e140f;--plastic:#121a13;--plastic2:#0f1610;--ink:#9cf2a6;--muted:#58a062;--accent:#ffb000;--ok:#7dff8a;--warn:#ffb000;--bad:#ff5a4a;--paper:#0d140e;--bar:#112217;--printink:#9cf2a6;--tab1:#132015;--tab2:#0f1a11;--tabink:#9cf2a6;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.45 var(--font);color:var(--ink);background:repeating-linear-gradient(90deg,var(--wall) 0 6px,var(--wall2) 6px 7px);min-height:100vh}
+body.crt{background:radial-gradient(circle at 50% 25%,#132016,#050806)}
+body.crt::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);z-index:9}
+main{max-width:1240px;margin:auto;padding:18px 3%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+h2,h3,p{margin:0}
+/* name plate */
+.plate{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:10px 16px;border-radius:6px;background:linear-gradient(#d3cdbf,#b9b2a2);box-shadow:inset 0 1px #fff8,0 2px 4px #0004;font-family:var(--mono);letter-spacing:1.5px;color:#3b3328;margin-bottom:14px}
+body.crt .plate{background:#0f1a11;color:var(--ink);border:1px solid #2b5b31;box-shadow:0 0 14px #2f7a3a44 inset}
+.plate b{font-size:18px;letter-spacing:3px}.plate small{font-size:11px;opacity:.8}.screw{width:10px;height:10px;border-radius:50%;background:radial-gradient(#f4f4f4,#8a8a8a);display:inline-block;margin:0 8px;vertical-align:middle}
+.plate .right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lamp{display:inline-block;width:11px;height:11px;border-radius:50%;background:#8a6d1e;box-shadow:0 0 6px #fc3;margin-right:6px;vertical-align:middle}.lamp.on{background:#2fa33a;box-shadow:0 0 7px #5f5}
+.knob{border:1px solid #0003;border-radius:5px;padding:4px 9px;background:linear-gradient(#eee8da,#cfc7b5);font:12px var(--mono);color:#3b3328}
+body.crt .knob{background:#132015;color:var(--ink);border-color:#2b5b31}
+#banner{font-size:12px;max-width:100%}
+.folder{margin-top:10px;border:1px solid #0002;background:linear-gradient(var(--tab1),var(--tab2));color:var(--tabink);padding:6px 12px;border-radius:8px 8px 0 0}
+.panel.sel{outline:2px solid var(--accent)}
+#apartments{display:grid;gap:16px}
+.layout>*,.side>*,#apartments>*,.chip,.chip span{min-width:0;overflow-wrap:anywhere}
+.summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#alerts:empty,.levers:empty{display:none}
+.ov{touch-action:none;user-select:none;color:#333}
+body.crt .folder{border-color:#2b5b31}
+.st-ok{color:var(--ok)}.st-arm{color:var(--bad)}.st-warn{color:var(--warn)}
+.layout{display:grid;grid-template-columns:480px minmax(0,1fr);gap:18px;align-items:start}
+.side{display:grid;gap:16px}
+.panel{background:var(--plastic);border-radius:10px;padding:14px 16px;box-shadow:inset 0 1px #fff9,0 3px 8px #0003;border:1px solid #0001}
+body.crt .panel{border:1px solid #2b5b31;box-shadow:0 0 18px #1c4a2333 inset}
+.panel h3{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font:12px var(--mono);letter-spacing:3px;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted);font-size:13px}.warn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--ok)}
+/* ===== PK5500 keypad ===== */
+.kp{width:100%;max-width:480px;margin:0 auto;filter:drop-shadow(0 7px 9px #0005)}
+.kp-body{background:linear-gradient(#f5f3ed,#e2dfd6);border-radius:14px 14px 6px 6px;overflow:hidden;border:1px solid #c9c4b8}
+.kp-bezel{background:linear-gradient(#2c2e30,#101112);padding:18px 26px 12px;border-radius:12px 12px 0 0}
+.lcd{background:linear-gradient(#b8c3a8,#9daa8b);border-radius:3px;box-shadow:inset 0 2px 7px #0008;padding:10px 12px;font:20px/1.3 var(--mono);color:#1c2717;white-space:pre;letter-spacing:1.5px;overflow:hidden;text-shadow:1px 1px #0002}
+body.crt .lcd{background:linear-gradient(#1b2a18,#142012);color:#b6ff9e;text-shadow:0 0 6px #7f6}
+.lcd.dim{opacity:.55}
+.leds{display:flex;justify-content:flex-end;gap:20px;padding:9px 22px 4px;font-size:11px;color:#555}.led{display:grid;justify-items:center;gap:3px}.led i{width:13px;height:13px;border-radius:50%;background:#7d7d7d;box-shadow:inset 0 1px 2px #0008}
+.led.on.g i{background:#3f3;box-shadow:0 0 9px #3f3}.led.on.r i{background:#f33;box-shadow:0 0 9px #f33}.led.on.y i{background:#fc2;box-shadow:0 0 9px #fc2}.led.flash i{animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.2}}
+.kp-face{display:grid;grid-template-columns:auto 1fr auto;gap:14px;padding:12px 16px 16px;align-items:start}
+.digits{display:grid;grid-template-columns:repeat(3,52px);gap:10px}
+.k{width:52px;height:40px;border-radius:20px;border:none;font:700 19px var(--font);color:#333;background:radial-gradient(circle at 50% 30%,#d6d8d4,#a8aba6);box-shadow:0 4px 0 #7a7d78,0 5px 5px #0003;transition:transform .05s,box-shadow .05s}
+.k:active,.k.hit,.ov:active,.ov.hit,.fn button:active i,.fn button.hit i{transform:translateY(3px);box-shadow:0 1px 0 #7a7d78,0 1px 2px #0004}
+.fn{display:grid;gap:9px;padding:8px 12px;border-radius:6px;background:#ebe8e0;border:1px solid #d6d1c5}.fn button{display:flex;gap:9px;align-items:center;font:14px var(--font);color:#5f5f5f;background:none;border:none;padding:0}.fn button i{width:16px;height:16px;border-radius:50%;background:radial-gradient(#d2d4d0,#9b9e99);box-shadow:0 2px 0 #7a7d78}
+.ovals{display:grid;gap:12px;padding-top:4px}.ovals div{display:flex;gap:6px;align-items:center}.ov{width:40px;height:21px;border-radius:50%;border:none;background:radial-gradient(circle at 50% 30%,#d6d8d4,#a8aba6);box-shadow:0 3px 0 #7a7d78}.ov.hold{background:radial-gradient(#ff9a8a,#d4513f)}.ovals span{font-size:17px;width:22px;text-align:center}
+.cover{margin-top:-2px;background:linear-gradient(#f3f1ea,#e6e2d8);border:1px solid #c9c4b8;border-radius:0 0 10px 10px;padding:10px 18px 8px;box-shadow:inset 0 8px 8px -8px #0005}
+.cover ol{list-style:none;margin:0;padding:0;columns:2;column-gap:20px;min-height:26px}.cover li{border-bottom:1px solid #b9c3cf;font:15px/1.7 var(--hand);color:#1d3a8a;display:flex;justify-content:space-between;gap:6px;break-inside:avoid}.cover li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cover li b{font:11px var(--mono);color:#777;margin-right:6px}
+.cover footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font:11px var(--font);color:#444}.cover footer b{font-style:italic;font-size:16px}
+.kp-msg{margin:10px auto 0;max-width:480px;display:grid;gap:4px;font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#4a4;flex:none}.dot.w{background:var(--warn)}.dot.b{background:var(--bad)}.dot.x{background:#999}.dot.u{background:transparent;border:1px solid #999}
+/* zones */
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.chip{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;padding:8px 10px;border-radius:6px;background:var(--plastic2);font-size:13px;border:1px solid #0001}.chip b{font:11px var(--mono);color:var(--muted)}.chip small{grid-column:2/-1;font-size:11px;color:var(--muted)}
+.lever{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:none;background:none;padding:2px}.lever i{width:16px;height:28px;border-radius:4px;background:linear-gradient(#d0d0d0,#8a8a8a);position:relative;box-shadow:inset 0 1px 2px #0006}.lever i::after{content:"";position:absolute;left:3px;right:3px;top:3px;height:10px;border-radius:2px;background:#555}.lever.on i::after{top:auto;bottom:3px;background:var(--accent)}
+.levers{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}
+.sub{margin:12px 0 6px;font:11px var(--mono);letter-spacing:2px;color:var(--muted);text-transform:uppercase}
+/* printout */
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.tools input{flex:1;min-width:140px}.tools input,.tools select,.tabbtn,.knob2{border:1px solid #0003;border-radius:5px;padding:6px 9px;background:var(--paper);font-size:13px}
+.tabbtn[aria-pressed=true]{outline:2px solid var(--accent)}
+.printout{position:relative;background:repeating-linear-gradient(var(--paper) 0 26px,var(--bar) 26px 52px);font:12px var(--mono);color:var(--printink);padding:0 30px;max-height:470px;overflow:auto;box-shadow:0 2px 6px #0003}
+body.crt .printout{text-shadow:0 0 4px #5f5a}
+.printout::before,.printout::after{content:"";position:absolute;top:0;bottom:0;width:14px;background:radial-gradient(circle,#0000 3px,var(--paper) 3.5px) 0 0/14px 18px}.printout::before{left:5px}.printout::after{right:5px}
+.printout p{display:grid;grid-template-columns:150px 78px 1fr 38px;gap:8px;margin:0;line-height:26px;white-space:nowrap}.printout p span{overflow:hidden;text-overflow:ellipsis}.printout p.a{color:var(--bad);font-weight:700}.printout p.u{color:var(--warn)}
+.acts div{font:12px var(--mono);padding:3px 0;border-bottom:1px dashed #0002}
+footer.note{font-size:12px;color:var(--muted);margin:18px 0}
+.printout p{grid-template-columns:145px 78px minmax(0,1fr) 30px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1100px){.printout p{grid-template-columns:1fr auto;line-height:20px;padding:3px 0}.printout p span:nth-child(3){grid-column:1/-1}.printout{background:var(--paper)}}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:510px){
+ .kp-face{grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:12px}
+ .digits{grid-template-columns:repeat(3,1fr);gap:8px}.k{width:100%}
+ .ovals{grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:5px}
+ .ovals div{flex-wrap:wrap;justify-content:center;gap:4px}.ov{width:44%;height:30px;padding:0}.ovals span{width:100%}
+ .lcd{font-size:16px}.kp-bezel{padding:14px}.leds{gap:9px;flex-wrap:wrap;justify-content:center;padding-inline:6px}
+ .cover footer{flex-wrap:wrap;gap:4px}.plate .right{min-width:0}.printout{padding:0 18px}
+}
+</style></head><body><main>
+<header class="plate"><span><span class="screw"></span><b>DSC DIRECT</b> ▪ SYSTEM ALARMOWY <small>3.0.2 · EVL4</small></span><span class="right"><span id="banner" role="status"><span class="lamp" id="lamp"></span><span id="bannerText">Brak danych</span></span><button class="knob" id="sound" title="Dźwięk klawiszy"></button><button class="knob" id="theme" title="Motyw"></button><button class="knob" id="demo">Demo</button><span class="screw"></span></span></header>
+<div class="layout"><section aria-label="Klawiatura">
+<h3 id="target" style="max-width:480px;margin:0 auto 8px"></h3>
+<div class="kp" id="pad"><div class="kp-body"><div class="kp-bezel"><div class="lcd" id="lcd" aria-live="polite"></div></div><div class="leds"><span class="led g" id="ledReady"><i></i>Ready</span><span class="led r" id="ledArmed"><i></i>Armed</span><span class="led y" id="ledTrouble"><i></i>Trouble</span></div>
+<div class="kp-face"><div class="digits" id="keys" role="group" aria-label="Klawiatura"></div><div class="fn" id="fkeys" role="group" aria-label="Klawisze funkcyjne"></div><div class="ovals" id="ovals"></div></div></div>
+<div class="cover"><ol id="coverZones"></ol><footer><span>🔥 ⚠ 🛡</span><b>DSC</b><span>DIRECT · TEST SYSTEM WEEKLY</span></footer></div></div>
+<div class="kp-msg"><p id="reason" class="warn"></p><p id="note" role="status"></p><p class="muted">Każde kliknięcie trafia od razu do centrali jak z klawiatury fizycznej: kod = rozbrojenie, <b>*1</b> bypass, <b>*4</b> gong, <b>*7</b> wyjścia. Pożar/Pomoc/Napad przytrzymaj 2 s.</p><p id="detail" class="warn"></p><p id="disk" class="bad"></p></div>
+</section>
+<div class="side"><div class="summary"><span id="zonesTitle"></span><select id="view" aria-label="Widok linii" class="knob"><option>Wszystkie linie</option><option>Tylko aktywne</option></select></div><div class="bad" role="alert" id="alerts"></div><div id="apartments"></div>
+<section class="panel"><h3><span>Wydruk zdarzeń <span id="total"></span></span><span><button class="knob" id="csv">CSV ↓</button> <button class="knob" id="exportDiag" hidden></button></span></h3>
+<div class="tools" id="tabs"><button class="tabbtn">Historia</button><button class="tabbtn">Uzbrojenia</button><button class="tabbtn">Synchronizacja</button><button class="tabbtn">Diagnostyka</button></div>
+<div class="tools"><input type="search" id="q" placeholder="Szukaj: L1, P1, kod…" aria-label="Szukaj"><select id="group" aria-label="Kategoria"><option value="">Wszystkie</option><option>Alarm</option><option>Usterka</option><option>Linia</option><option>Partycja</option><option>Powrót</option><option>System</option><option>TPI</option></select><select id="partitionFilter" aria-label="Filtr partycji"><option value="">Wszystkie partycje</option><option value="none">Bez partycji</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option><option value="5">P5</option><option value="6">P6</option><option value="7">P7</option><option value="8">P8</option></select></div>
+<div class="printout" id="log"></div></section>
+<section class="panel"><h3>Ostatnie operacje według kont DSC</h3><div class="acts" id="users"></div><p class="muted" style="margin-top:6px">Numer wskazuje użyte konto, nie potwierdza tożsamości osoby.</p></section></div></div>
+<footer class="note"><div id="bridge"></div>Ustawienia połączenia, mieszkań i funkcji: Aplikacje → DSC Direct → Konfiguracja. • Czas z przesunięciem UTC • Do 1000 wpisów lokalnie. Brak wpisu nie potwierdza braku alarmu.</footer></main>
 <script>
-const $=id=>document.getElementById(id), english=navigator.language.toLowerCase().startsWith('en'), local=['https:','http:'].includes(location.protocol);const zoneTypeNames=english?{door:'Door',motion:'Motion',smoke:'Smoke',glass_break:'Glass break',water:'Water',other:'Other'}:{door:'Drzwi',motion:'Ruch',smoke:'Dym',glass_break:'Zbicie szyby',water:'Zalanie',other:'Inne'};let demo=!local,s={},rows=[],version=0,waiting=false;
-const example={live:true,data_fresh:true,p:{1:'Brak gotowości do uzbrojenia',2:'Uzbrojona • poza domem'},host:'Symulacja EVL4',last:'2026-12-21 14:36:20 +0100',issues:{},z:{1:{open:true},2:{open:false},3:{open:false},4:{open:false},5:{open:false},6:{open:false}},seen:['1','2','3','4','5','6'],
- partitions:{1:{name:'Mieszkanie 1',state:'Brak gotowości do uzbrojenia',status:'disarmed',chime:false,notice:''},2:{name:'Mieszkanie 2',state:'Uzbrojona • poza domem',status:'armed_away',chime:null,notice:''}},
- features:{arming:true,disarming:true,keypad:true,bypass:true,chime:true,pgm:true},zone_partitions:{1:'1',2:'1',3:'1',4:'2',5:'2',6:'2'},bypassed:['3'],pgm_outputs:{1:'Brama'},keypad_leds:{ready:'off',armed:'off',memory:'off',bypass:'on',trouble:'flash',program:'off',fire:'off',backlight:'on'},
- events:[['14:36:20','Linia','Naruszenie · L1','609'],['14:36:19','Partycja','P1 · Niegotowa','651'],['14:32:15','Powrót','Koniec: Brak zasilania AC','803'],['14:31:03','Usterka','Brak zasilania AC','802'],['14:27:09','Partycja','P1 · Rozbrojenie · Przykład (nr 2)','750'],['14:26:57','Powrót','Koniec alarmu linii · L3 · P1','602'],['14:26:23','Alarm','Alarm linii · L3 · P1','601']]};
-function add(parent,tag,text,cls=''){let e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e}
-let tab=0,sel='',result='',typed=0,typedTimer,queue=Promise.resolve(),pending=0;
-const tabs=[...$('tabs').children];const pf=$('partitionFilter');pf.setAttribute('aria-label',english?'Partition filter':'Filtr partycji');pf.options[0].textContent=english?'All partitions':'Wszystkie partycje';pf.options[1].textContent=english?'Events without partition':'Zdarzenia bez partycji';
-const LEDS=[['ready','Gotowość'],['armed','Czuwanie'],['memory','Pamięć'],['bypass','Bypass'],['trouble','Usterka'],['program','Program'],['fire','Pożar']];
-const FKEYS=[['a','F1 · W domu'],['b','F2 · Poza domem'],['c','F3 · Gong'],['d','F4 · Reset'],['e','F5 · Wyjście'],['<','◀'],['>','▶']];
-const EMERG=[['F','Pożar (F)'],['A','Pomoc (A)'],['P','Napad (P)']];
+const $=id=>document.getElementById(id),english=navigator.language.toLowerCase().startsWith('en'),local=['https:','http:'].includes(location.protocol);
+const zoneTypeNames=english?{door:'Door',motion:'Motion',smoke:'Smoke',glass_break:'Glass break',water:'Water',other:'Other'}:{door:'drzwi',motion:'ruch',smoke:'dym',glass_break:'zbicie szyby',water:'zalanie',other:'inne'};
+if(english){
+ const filter=$('partitionFilter');filter.setAttribute('aria-label','Partition filter');
+ filter.options[0].textContent='All partitions';filter.options[1].textContent='Events without partition';
+}
+const STATUS={disarmed:'Rozbrojona',arming:'Czas wyjścia',pending:'Czas wejścia',armed_away:'Uzbr. poza',armed_home:'Uzbr. w domu',armed_night:'Uzbr. noc',triggered:'ALARM'};
+const FKEYS=[['a','Stay'],['b','Away'],['c','Chime'],['d','Reset'],['e','Exit']];
+const EMERG=[['F','🔥','Pożar (F)','color:#c33'],['A','⚠','Pomoc medyczna (A)','color:#c33'],['P','🛡','Napad (P)','color:#36c']];
+let demo=!local,s={},rows=[],version=0,waiting=false,tab=0,sel='',result='',typed=0,typedTimer,queue=Promise.resolve(),scroll=0,audio;
+const example={live:true,data_fresh:true,status:'Połączono',host:'Symulacja EVL4',last:'2026-12-21 14:36:20 +0100',issues:{},p:{1:'Brak gotowości do uzbrojenia',2:'Uzbrojona • poza domem',3:'Gotowa do uzbrojenia'},
+ z:{1:{open:true},2:{open:false},9:{open:false},10:{open:false},11:{open:false},13:{open:false},14:{open:false},5:{open:false},6:{open:false}},seen:['1','2','9','10','11','13','14','5','6'],
+ labels:{1:'Tylne wejscie',2:'pir Biuro',9:'Wejscie przod',10:'pir Przedpokoj',11:'pir Sypialnia',13:'Drzwi mieszkanie 4a',14:'pir Mieszkanie 4a',5:'Drzwi mieszkanie 1a',6:'pir Mieszkanie 1a'},
+ zone_types:{1:'door',2:'motion',9:'door',10:'motion',11:'motion',13:'door',14:'motion',5:'door',6:'motion'},
+ partitions:{1:{name:'AlarmDom',state:'Brak gotowości do uzbrojenia',status:'disarmed',ready:false,chime:false,notice:''},2:{name:'Alarm 4A',state:'Uzbrojona • poza domem',status:'armed_away',chime:null,notice:''},3:{name:'Alarm 1a',state:'Gotowa do uzbrojenia',status:'disarmed',ready:true,chime:true,notice:''}},
+ features:{arming:true,disarming:true,keypad:true,bypass:true,chime:true,pgm:true},zone_partitions:{1:'1',2:'1',9:'1',10:'1',11:'1',13:'2',14:'2',5:'3',6:'3'},bypassed:['14'],pgm_outputs:{1:'Brama'},keypad_leds:{ready:'off',armed:'off',memory:'off',bypass:'on',trouble:'flash',program:'off',fire:'off',backlight:'on'},
+ actions:{'2arm':{partition:2,action:'arm',actor:'Przykład (nr 8)',time:'2026-12-21 14:31:05 +0100'}},
+ events:[['2026-12-21 14:36:20 +0100','Linia','Naruszenie · L01 · Tylne wejscie','609'],['2026-12-21 14:32:15 +0100','Powrót','Koniec: Brak zasilania AC','803'],['2026-12-21 14:31:05 +0100','Partycja','P2 · Uzbrojenie · Przykład (nr 8)','700'],['2026-12-21 14:31:03 +0100','Usterka','Brak zasilania AC','802'],['2026-12-21 14:26:23 +0100','Alarm','Alarm linii · L14 · P2','601']]};
+function add(parent,tag,text='',cls=''){let e=document.createElement(tag);if(cls)e.className=cls;e.textContent=text;parent.append(e);return e}
 const info=()=>(s.partitions||{})[sel]||{};
+/* preferences */
+const preferences={};
+function pref(k,d){return preferences[k]??d}
+function setPref(k,v){preferences[k]=v;try{localStorage.setItem('dsc-'+k,v)}catch(err){console.warn('Ustawienia tylko na czas sesji',err)}}
+try{for(let k of ['theme','sound'])preferences[k]=localStorage.getItem('dsc-'+k)}catch(err){console.warn('Brak dostępu do ustawień',err)}
+function applyPrefs(){document.body.classList.toggle('crt',pref('theme','beige')==='crt');$('theme').textContent=pref('theme','beige')==='crt'?'Motyw: CRT':'Motyw: beż';$('sound').textContent=pref('sound','on')==='on'?'🔊 Dźwięk':'🔇 Cisza'}
+$('theme').onclick=()=>{setPref('theme',pref('theme','beige')==='crt'?'beige':'crt');applyPrefs()};$('sound').onclick=()=>{setPref('sound',pref('sound','on')==='on'?'off':'on');applyPrefs()};
+function beep(long){if(pref('sound','on')!=='on')return;try{audio=audio||new AudioContext();let o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=2700;g.gain.value=.04;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+(long ? .35 : .07))}catch(err){console.warn('Dźwięk niedostępny',err)}}
+/* keypad */
 function secure(){return window.isSecureContext&&location.protocol==='https:'}
-function keypadBlock(){if(demo)return '';if(!s.features?.keypad)return 'Klawiatura zdalna wyłączona (opcja ha_keypad).';if(!sel)return 'Opisz mieszkania w opcji partitions, np. 1=Mieszkanie 1.';if(!secure())return 'Aby używać klawiatury z kodem, otwórz Home Assistant przez HTTPS.';if(!s.live)return 'Brak sesji TPI.';return ''}
+function keypadBlock(){if(demo)return '';if(!s.features?.keypad)return 'Klawiatura zdalna wyłączona (opcja ha_keypad).';if(!sel)return 'Opisz mieszkania w opcji partitions.';if(!secure())return 'Aby używać klawiatury z kodem, otwórz Home Assistant przez HTTPS.';if(!s.live)return 'Brak sesji TPI.';return ''}
 async function post(path,body){if(demo)return {status:202,message:''};try{let r=await fetch('./'+path,{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(6000),redirect:'error'}),x={};try{x=await r.json()}catch{}return {status:r.status,message:x.message||''}}catch{return {status:0,message:'Wynik nieznany. Sprawdź klawiaturę fizyczną.'}}}
-function showTyped(){$('typed').textContent='•'.repeat(Math.min(typed,8));clearTimeout(typedTimer);typedTimer=setTimeout(()=>{typed=0;$('typed').textContent=''},5000)}
-function press(k,btn){if(keypadBlock())return;let p=sel;if(/^[0-9]$/.test(k))typed++;else typed=0;showTyped();if(btn){btn.classList.add('hit');setTimeout(()=>btn.classList.remove('hit'),150)}pending++;
+function hit(b){if(!b)return;b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),130)}
+function press(k,b,long){if(keypadBlock())return;let p=sel,v=version;typed=/^[0-9]$/.test(k)?typed+1:0;clearTimeout(typedTimer);typedTimer=setTimeout(()=>{typed=0;lcd()},5000);hit(b);beep(long);lcd();
  // Clicks are chained so the panel receives them in the same order as on a physical keypad.
- queue=queue.then(async()=>{let r=await post('keypad',{partition:p,keys:k});pending--;if(r.status!==202){result=r.message||'Klawisz odrzucony.';controls()}else if(!pending&&result){result='';controls()}})}
-for(let k of [...'123456789*0#']){let b=add($('keys'),'button',k);b.onclick=()=>press(k,b)}
-for(let [k,label] of FKEYS){let b=add($('fkeys'),'button',label);b.onclick=()=>press(k,b)}
-for(let [k,label] of EMERG){let b=add($('emerg'),'button',label),t;const stop=()=>{clearTimeout(t);b.classList.remove('hold')};b.onpointerdown=()=>{if(keypadBlock())return;b.classList.add('hold');t=setTimeout(()=>{stop();press(k)},2000)};b.onpointerup=b.onpointerleave=b.onpointercancel=stop;b.onclick=e=>e.preventDefault()}
-$('pad').addEventListener('keydown',e=>{if(/^[0-9*#]$/.test(e.key)&&!e.repeat&&e.target.tagName!=='INPUT'){e.preventDefault();press(e.key)}});
-async function action(path,body){if(demo)return;let r=await post(path,body);result=r.message||(r.status===202?'Wysłano.':'Nie wykonano.');controls();refresh();setTimeout(()=>{result='';controls()},12000)}
-function controls(){let parts=Object.entries(s.partitions||{});if(!(sel in (s.partitions||{})))sel=parts[0]?.[0]||'';let t=$('ptabs');t.replaceChildren();for(let [p,v] of parts){let b=add(t,'button',v.name+' · P'+p);b.setAttribute('aria-pressed',String(p===sel));b.onclick=()=>{sel=p;typed=0;showTyped();draw()}}
- let i=info(),why=keypadBlock();$('keytitle').textContent='Klawiatura DSC'+(sel?' · '+i.name:'');$('lcdState').textContent=sel?('P'+sel+' · '+(s.data_fresh?(i.state||'Brak raportu stanu'):'Brak świeżych danych')):'Brak opisanych mieszkań';
- for(let b of [...$('keys').children,...$('fkeys').children,...$('emerg').children])b.disabled=!!why;$('reason').textContent=why;$('note').textContent=demo?'DEMO — klawisze nie są wysyłane.':result||i.notice||'';
- let leds=$('leds');leds.replaceChildren();let l=s.keypad_leds||{};if(sel==='1'&&Object.keys(l).length)for(let [k,n] of LEDS)add(leds,'span',n,'led '+(l[k]||'off'));
- let x=$('extras');x.replaceChildren();if(sel&&s.features?.chime){let on=i.chime;let b=add(x,'button','Gong: '+(on===true?'włączony':on===false?'wyłączony':'nieznany'));b.disabled=!s.live&&!demo;b.onclick=()=>action('chime',{partition:sel,enabled:on!==true})}
- if(sel&&s.features?.pgm)for(let [o,name] of Object.entries(s.pgm_outputs||{})){let b=add(x,'button',name+' (PGM '+o+')');b.disabled=!s.live&&!demo;b.onclick=()=>action('pgm',{partition:sel,output:o})}
- const typeWarning=s.zone_types_invalid?(english?'Invalid zone_types option; manual types ignored.':'Opcja zone_types jest niepoprawna; typy pominięto.'):'';$('detail').textContent=[s.live?s.detail||'':'',typeWarning].filter(Boolean).join(' · ');$('disk').textContent=s.storage||'';tabs[3].hidden=!s.diag;if(tab===3&&!s.diag)tab=0;$('exportDiag').hidden=!s.diag;$('exportDiag').textContent=english?'Download diagnostic JSON':'Pobierz diagnostykę JSON'}
-tabs.forEach((b,i)=>b.onclick=()=>{tab=i;$('q').value=$('group').value=$('partitionFilter').value='';journal()});
-function journal(){tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(tab===i)));let q=$('q').value.toLowerCase(),g=$('group').value;rows=((tab===2?s.sync:tab===3?s.trace:s.events)||[]).filter(r=>tab!==1||['652','655','700','701','702','750','751'].includes(r[3])).filter(r=>{let p=$('partitionFilter').value;if(!p)return true;let has=/[ ·]P[1-8](?:$|[ ·])/.test(r[2])||/^P[1-8](?:$|[ ·])/.test(r[2]);return p==='none'?!has:new RegExp('(?:^|[ ·])P'+p+'(?:$|[ ·])').test(r[2])}).filter(r=>(!g||r[1]===g)&&r.join(' ').toLowerCase().includes(q));$('total').textContent='· '+rows.length;let l=$('log');l.replaceChildren();let grouped=[];for(let r of rows){let a=grouped.at(-1);if(tab===0&&a&&['510','511','673','840','849','650','651','653','610'].includes(r[3])&&a[2]===r[2]&&a[3]===r[3])a[4]++;else grouped.push([...r,1])}for(let [t,k,m,c,count] of grouped){if(count>1)m+=' × '+count;let a=add(l,'div','','entry');add(a,'time',t);add(a,'strong',k,({Alarm:'bad',Usterka:'warn',Powrót:'ok'})[k]||'muted');add(a,'span',m);add(a,'code',c)}if(!rows.length)l.textContent='Brak pasujących zdarzeń.'}
-function zoneCard(list,i,v,zp){let critical=[v.alarm&&'ALARM',v.tamper&&'Sabotaż',v.fault&&'Usterka'].filter(Boolean),byp=(s.bypassed||[]).includes(i);if($('view').selectedIndex&&!critical.length&&!v.open&&!byp)return;let cell=add(list,'div','','zone');add(cell,'small','L'+i.padStart(2,'0'));add(cell,'b',s.labels?.[i]||(demo?['Wejście','Garaż','Salon','Kuchnia','Taras','Korytarz'][i-1]:'Linia '+i));let kind=s.zone_types?.[i];if(kind)add(cell,'small',(english?'Type: ':'Typ: ')+(zoneTypeNames[kind]||kind));add(cell,'span',[...critical,byp&&'Bypass',v.open?'Naruszona':v.open===false?'W normie':'Stan otwarcia nieznany'].filter(Boolean).join(' · '),critical.length?'bad':v.open||byp?'warn':'ok');
- if(s.features?.bypass&&zp&&(s.partitions||{})[zp]){let b=add(cell,'button',byp?'Cofnij bypass':'Bypass');b.disabled=!demo&&(!s.data_fresh||s.partitions[zp].status!=='disarmed');b.title='Bypass możliwy przy rozbrojonym mieszkaniu';b.onclick=()=>action('bypass',{partition:zp,zone:i,bypass:!byp})}}
-function draw(){controls();$('bridge').textContent=s.bridge_host?'Host mostka encji: '+s.bridge_host:'';let u=$('users');u.replaceChildren();let acts=demo?[{partition:1,action:'disarm',actor:'Przykład (nr 2)',time:'14:27:09'}]:Object.values(s.actions||{});for(let a of acts.sort((a,b)=>b.time.localeCompare(a.time)))add(u,'div',((s.partitions||{})[a.partition]?.name||'P'+a.partition)+' · '+(a.action==='arm'?'Uzbrojenie':'Rozbrojenie')+' · '+a.actor+' · '+a.time,'zone');if(!acts.length)u.textContent='W tej sesji nie odebrano jeszcze raportu o użytkowniku.';
- let live=s.data_fresh,z=Object.entries(live?s.z||{}:{}),p=Object.entries(live?s.p||{}:{}),a=live?Object.keys(s.issues||{}):[];let b=$('banner');b.textContent=demo?'DEMO • Przykładowe dane, bez połączenia z alarmem.':(s.status||'Oczekiwanie na dane')+(live?' • Sesja TPI aktywna':' • Brak świeżych danych TPI; stan bieżący nieznany.');b.className=live&&!demo?'ok':'warn';
- $('part').textContent=p.map(([i,v])=>((s.partitions||{})[i]?.name||'P'+i)+' · '+v).join(' / ')||'—';$('part').className=p.some(x=>x[1]==='ALARM')?'bad':'';$('opened').textContent=z.some(x=>x[1].open!==undefined)?z.filter(x=>x[1].open).length:'—';$('count').textContent='Odebrane stany linii: '+z.length;$('last').textContent=(s.last?.split(' ')[1]||s.last)||'—';$('host').textContent=[s.host,s.last?.split(' ')[2]].filter(Boolean).join(' · ')||'Brak sesji';$('alerts').textContent=a.join(' • ');
- let list=$('zones');list.replaceChildren();let zp=s.zone_partitions||{},groups={};for(let [i,v] of z){let g=(s.partitions||{})[zp[i]]?zp[i]:'';(groups[g]=groups[g]||[]).push([i,v])}
- for(let g of Object.keys(groups).sort((x,y)=>(x||'9').localeCompare(y||'9'))){add(list,'h3',g?(s.partitions[g].name+' · P'+g):'Linie bez przypisanego mieszkania');for(let [i,v] of groups[g])zoneCard(list,i,v,g)}
- if(!list.querySelector('.zone'))list.textContent=z.length?'Brak linii w tym widoku.':'Brak aktualnych stanów linii.';journal()}
+ queue=queue.then(async()=>{if(v!==version)return;let r=await post('keypad',{partition:p,keys:k});if(v===version&&r.status!==202){result='P'+p+' · '+(r.message||'Klawisz odrzucony.');controls();setTimeout(()=>{result='';controls()},8000)}})}
+for(let k of '123456789*0#'){let b=add($('keys'),'button',k,'k');b.onclick=()=>press(k,b)}
+for(let [k,label] of FKEYS){let b=add($('fkeys'),'button','');add(b,'i');b.append(label);b.onclick=()=>press(k,b)}
+{let row=add($('ovals'),'div');for(let [k,t] of [['<','Przewiń w lewo'],['>','Przewiń w prawo']]){let b=add(row,'button',k,'ov');b.title=t;b.setAttribute('aria-label',t);b.onclick=()=>press(k,b)}add(row,'span','↔')}
+let cancelHold=()=>{};
+for(let [k,icon,label,style] of EMERG){
+ let row=add($('ovals'),'div'),bs=[];
+ for(let i=0;i<2;i++){
+  let b=add(row,'button','','ov');b.title=label+' — przytrzymaj 2 s';b.setAttribute('aria-label',label);bs.push(b);
+  b.onpointerdown=e=>{
+   if(keypadBlock()||!e.isPrimary||e.button!==0)return;
+   cancelHold();let p=sel,v=version;
+   bs.forEach(x=>x.classList.add('hold'));
+   let timer=setTimeout(()=>{cancelHold();if(p===sel&&v===version&&!document.hidden)press(k,null,true)},2000);
+   cancelHold=()=>{clearTimeout(timer);bs.forEach(x=>x.classList.remove('hold'));cancelHold=()=>{}};
+  };
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>cancelHold();
+ }
+ let sp=add(row,'span',icon);sp.style.cssText=style
+}
+window.addEventListener('blur',()=>cancelHold());
+$('pad').addEventListener('keydown',e=>{if(/^[0-9*#]$/.test(e.key)&&!e.repeat){e.preventDefault();press(e.key)}});
+/* LCD: line 1 = apartment and state, line 2 = typed code or scrolling panel message */
+const fit=t=>(t+' '.repeat(16)).slice(0,16);
+function lcdMessage(){
+ if(result)return result;
+ if(!s.data_fresh)return 'Brak świeżych danych';
+ if(info().notice)return info().notice;
+ let ev=(s.events||[]).find(([, ,message])=>{
+  let p=message.match(/\bP([1-8])\b/)?.[1],zone=message.match(/\bL0?(\d+)\b/)?.[1];
+  let owner=p||s.zone_partitions?.[zone];
+  return !owner||owner===sel
+ });
+ return ev?ev[2]:'Brak zdarzeń'
+}
+const shortStatus={disarmed:'Rozbr.',arming:'Wyjśc.',pending:'Wejśc.',armed_away:'Poza',armed_home:'W domu',armed_night:'Noc',triggered:'ALARM'};
+function lcd(){let i=info(),fresh=demo||s.data_fresh;let l1=sel?fit(i.name.slice(0,9).padEnd(10)+(fresh?(i.status==='disarmed'&&i.ready?'Gotowa':shortStatus[i.status]||'—'):'offline')):fit('Brak mieszkań');let l2;
+ if(typed)l2=fit('Kod: '+'*'.repeat(Math.min(typed,8)));else{let m=lcdMessage().replace(/\s+/g,' ');if(m.length<=16)l2=fit(m);else{let loop=m+'   •   ',o=scroll%loop.length;l2=(loop+loop).slice(o,o+16)}}
+ $('lcd').textContent=l1+'\n'+l2;$('lcd').classList.toggle('dim',!fresh)}
+setInterval(()=>{scroll++;if(!typed)lcd()},380);
+const extraLeds={memory:'Pamięć',bypass:'Bypass',program:'Program',fire:'Pożar'};
+for(let [key,label] of Object.entries(extraLeds)){
+ let led=add(document.querySelector('.leds'),'span','','led '+(key==='fire'?'r':'y'));
+ led.id=key;add(led,'i');led.append(label)
+}
+function leds(){let i=info(),l=sel==='1'?s.keypad_leds||{}:{},fresh=demo||s.data_fresh;
+ const set=(id,on,flash)=>{let e=$(id);e.classList.toggle('on',!!fresh&&(on||flash));e.classList.toggle('flash',!!fresh&&!!flash)};
+ for(let key of Object.keys(extraLeds)){$(key).hidden=!fresh||!l[key];set(key,l[key]==='on',l[key]==='flash')}
+ if(Object.keys(l).length){set('ledReady',l.ready==='on',l.ready==='flash');set('ledArmed',l.armed==='on',l.armed==='flash');set('ledTrouble',l.trouble==='on',l.trouble==='flash')}
+ else{set('ledReady',!!i.ready);set('ledArmed',/^armed|arming|pending/.test(i.status||''),i.status==='triggered');set('ledTrouble',!!i.trouble)}}
+async function action(path,body){if(demo)return;let r=await post(path,body);result=r.message||(r.status===202?'Wysłano.':'Nie wykonano.');beep();controls();refresh();setTimeout(()=>{result='';controls()},12000)}
+function stateClass(i){return i.status==='triggered'?'st-arm':/^armed|arming|pending/.test(i.status||'')?'st-arm':i.ready?'st-ok':'st-warn'}
+function controls(){
+ if(!(sel in (s.partitions||{}))){cancelHold();typed=0;sel=Object.keys(s.partitions||{})[0]||''}
+ $('target').textContent=sel?'Klawiatura · '+info().name+' · P'+sel:'Brak opisanych mieszkań';
+ let i=info(),why=keypadBlock();for(let b of document.querySelectorAll('#pad button'))b.disabled=!!why;$('reason').textContent=why;$('note').textContent=demo?'DEMO — klawisze nie są wysyłane.':result||i.notice||'';
+ lcd();leds();
+ const typeWarning=s.zone_types_invalid?(english?'Invalid zone_types option; manual types ignored.':'Opcja zone_types jest niepoprawna; typy pominięto.'):'';$('detail').textContent=[s.live?s.detail||'':'',typeWarning].filter(Boolean).join(' · ');$('disk').textContent=s.storage||'';
+ tabs[3].hidden=!s.diag;if(tab===3&&!s.diag)tab=0;$('exportDiag').hidden=!s.diag;$('exportDiag').textContent=english?'Download diagnostic JSON':'Diagnostyka ↓'}
+function apartment(p,part,zones){
+ let card=add($('apartments'),'section','','panel'+(p&&p===sel?' sel':''));
+ let heading=add(card,'h3',p?part.name+' · P'+p:'Linie bez przypisanego mieszkania');
+ if(p)add(heading,'span',s.data_fresh?part.state||STATUS[part.status]||'Brak raportu':'Brak danych',s.data_fresh?stateClass(part):'muted');
+ let list=add(card,'div','','chips');
+ for(let [i,v] of zones)zoneChip(list,i,v,p);
+ if(!list.children.length)add(card,'span',zones.length?'Brak aktywnych linii.':'Brak aktualnych stanów linii.','muted');
+ if(!p)return;
+ let b=add(card,'button',p===sel?'✓ Klawiatura':'Klawiatura ▸','folder');
+ b.setAttribute('aria-pressed',String(p===sel));b.setAttribute('aria-label','Klawiatura · '+part.name);
+ b.onclick=()=>{cancelHold();sel=p;typed=scroll=0;result='';draw();$('target').scrollIntoView({block:'nearest'})};
+ if(p!==sel)return;
+ let x=add(card,'div','','levers');
+ function lever(label,on,path,body){
+  let button=add(x,'button','','lever'+(on?' on':''));add(button,'i');button.append(label);
+  button.disabled=!s.live;button.onclick=()=>action(path,{partition:p,...body})
+ }
+ if(s.features?.chime)lever('Gong: '+(part.chime===true?'wł.':part.chime===false?'wył.':'?'),part.chime,'chime',{enabled:part.chime!==true});
+ if(s.features?.pgm)for(let [output,name] of Object.entries(s.pgm_outputs||{}))lever(name+' (PGM '+output+')',false,'pgm',{output});
+}
+const tabs=[...$('tabs').children];tabs.forEach((b,i)=>b.onclick=()=>{tab=i;$('q').value=$('group').value=$('partitionFilter').value='';journal()});
+function journal(){tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(tab===i)));let q=$('q').value.toLowerCase(),g=$('group').value;rows=((tab===2?s.sync:tab===3?s.trace:s.events)||[]).filter(r=>tab!==1||['652','655','700','701','702','750','751'].includes(r[3])).filter(r=>{let p=$('partitionFilter').value;if(!p)return true;let has=/[ ·]P[1-8](?:$|[ ·])/.test(r[2])||/^P[1-8](?:$|[ ·])/.test(r[2]);return p==='none'?!has:new RegExp('(?:^|[ ·])P'+p+'(?:$|[ ·])').test(r[2])}).filter(r=>(!g||r[1]===g)&&r.join(' ').toLowerCase().includes(q));$('total').textContent='· '+rows.length;
+ let l=$('log');l.replaceChildren();let grouped=[];for(let r of rows){let a=grouped.at(-1);if(tab===0&&a&&['510','511','673','840','849','650','651','653','610'].includes(r[3])&&a[2]===r[2]&&a[3]===r[3])a[4]++;else grouped.push([...r,1])}
+ for(let [t,k,m,c,count] of grouped){if(count>1)m+=' × '+count;let p=add(l,'p','',k==='Alarm'?'a':k==='Usterka'?'u':'');add(p,'span',t);add(p,'span',k.toUpperCase());add(p,'span',m);add(p,'span',c)}
+ if(!rows.length)add(l,'p','Brak pasujących zdarzeń.')}
+function zoneChip(list,i,v,zp){let critical=[v.alarm&&'ALARM',v.tamper&&'Sabotaż',v.fault&&'Usterka'].filter(Boolean),byp=(s.bypassed||[]).includes(i);if($('view').selectedIndex&&!critical.length&&!v.open&&!byp)return;
+ let c=add(list,'div','','chip');add(c,'span','','dot '+(critical.length?'b':v.open?'w':byp?'x':v.open===false?'':'u'));let n=add(c,'span');add(n,'b','L'+i.padStart(2,'0')+' ');n.append(s.labels?.[i]||'Linia '+i);
+ if(s.features?.bypass&&zp&&(s.partitions||{})[zp]){let b=add(c,'button','','lever'+(byp?' on':''));add(b,'i');b.append(byp?'Cofnij bypass':'Bypass');b.title='Bypass możliwy przy rozbrojonym mieszkaniu';b.disabled=!s.data_fresh||s.partitions[zp].status!=='disarmed';b.onclick=()=>action('bypass',{partition:zp,zone:i,bypass:!byp})}else add(c,'span');
+ let kind=s.zone_types?.[i];add(c,'small',[kind&&zoneTypeNames[kind],...critical,byp&&'bypass',v.open?'naruszona':v.open===false?'w normie':'stan nieznany'].filter(Boolean).join(' · '))}
+function draw(){controls();$('bridge').textContent=s.bridge_host?'Host mostka encji: '+s.bridge_host:'';
+ let u=$('users');u.replaceChildren();let acts=Object.values(s.actions||{});for(let a of acts.sort((a,b)=>b.time.localeCompare(a.time)))add(u,'div',((s.partitions||{})[a.partition]?.name||'P'+a.partition)+' · '+(a.action==='arm'?'Uzbrojenie':'Rozbrojenie')+' · '+a.actor+' · '+a.time);if(!acts.length)u.textContent='Brak raportów o użytkownikach w tej sesji.';
+ let live=demo||s.data_fresh;$('lamp').className='lamp'+(live?' on':'');$('bannerText').textContent=demo?'DEMO · dane przykładowe':(s.status||'Oczekiwanie na dane')+(live?' · '+((s.last||'').split(' ')[1]||''):' · brak świeżych danych');
+ let z=Object.entries(live?s.z||{}:{}),zp=s.zone_partitions||{},mine=z.filter(([i])=>zp[i]===sel),shared=z.filter(([i])=>!(s.partitions||{})[zp[i]]);
+ $('zonesTitle').textContent='Linie: '+z.length+' · naruszone: '+(z.some(([,v])=>v.open!==undefined)?z.filter(([,v])=>v.open).length:'—');
+ $('alerts').textContent=(live?Object.keys(s.issues||{}):[]).join(' • ');
+ $('apartments').replaceChildren();
+ for(let [p,part] of Object.entries(s.partitions||{}))apartment(p,part,z.filter(([i])=>zp[i]===p));
+ if(shared.length)apartment('',null,shared);
+ let ol=$('coverZones');ol.replaceChildren();for(let [i,v] of mine){let li=add(ol,'li'),sp=add(li,'span');add(sp,'b',i.padStart(2,'0'));sp.append(s.labels?.[i]||'Linia '+i);add(li,'span','','dot '+(v.alarm||v.tamper||v.fault?'b':v.open?'w':(s.bypassed||[]).includes(i)?'x':v.open===false?'':'u'))}
+ journal()}
 async function api(path){const r=await fetch('./'+path,{headers:{'X-Panel':'1'},signal:AbortSignal.timeout(3500)});if(!r.ok)throw Error();return r.json()}
 async function refresh(){if(demo||waiting)return;waiting=true;let v=version;try{let x=await api('state');if(v===version&&JSON.stringify(x)!==JSON.stringify(s)){s=x;draw()}}catch{if(v===version){s={status:'Brak kontaktu z aplikacją. Otwórz ją ponownie w HA.'};draw()}}finally{waiting=false}}
-function setDemo(on){result="";typed=0;tab=0;$('partitionFilter').value='';version++;demo=on;s=on?example:{};$('demo').textContent=on?'Wróć do panelu':'Pokaż demo';draw();refresh()}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){typed=0;showTyped()}});
-$('demo').hidden=!local;$('demo').onclick=()=>setDemo(!demo);$('exportDiag').onclick=async()=>{try{let data=await api('diagnostics'),a=document.createElement('a');a.download='DSC-diagnostics.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);result=english?'Diagnostic downloaded.':'Pobrano diagnostykę.'}catch{result=english?'Diagnostic export failed.':'Nie udało się pobrać diagnostyki.'}controls()};$('q').oninput=journal;$('group').onchange=journal;$('partitionFilter').onchange=journal;$('view').onchange=draw;$('csv').onclick=()=>{let a=document.createElement('a');a.download=(demo?'DEMO-':'')+'DSC.csv';a.href=URL.createObjectURL(new Blob(['\ufeffCzas;Typ;Zdarzenie;Kod\r\n'+rows.map(r=>r.map(x=>'"'+x.replaceAll('"','""')+'"').join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};setDemo(demo);if(local)setInterval(refresh,1500);
+function setDemo(on){cancelHold();result='';typed=0;tab=0;$('partitionFilter').value='';version++;demo=on;s=on?example:{};$('demo').textContent=on?'Wróć do panelu':'Demo';draw();refresh()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHold();typed=0;lcd()}});
+$('demo').hidden=!local;$('demo').onclick=()=>setDemo(!demo);
+$('exportDiag').onclick=async()=>{try{let data=await api('diagnostics'),a=document.createElement('a');a.download='DSC-diagnostics.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);result='Pobrano diagnostykę.'}catch{result='Nie udało się pobrać diagnostyki.'}controls()};
+$('q').oninput=journal;$('group').onchange=journal;$('partitionFilter').onchange=journal;$('view').onchange=draw;
+$('csv').onclick=()=>{let a=document.createElement('a');a.download=(demo?'DEMO-':'')+'DSC.csv';a.href=URL.createObjectURL(new Blob(['\ufeffCzas;Typ;Zdarzenie;Kod\r\n'+rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+applyPrefs();setDemo(demo);if(local)setInterval(refresh,1500);
 </script></body></html>

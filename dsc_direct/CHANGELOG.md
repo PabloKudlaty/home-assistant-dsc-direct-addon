@@ -1,3 +1,8 @@
+# 3.0.2
+
+- Panel Ingress: klawiatura retro obok płytek mieszkań, przewijany LCD 2×16, wyciszanie klawiszy i motywy beżowy oraz CRT.
+- Dziennik w formie wydruku, widok mobilny i lista czujek wybranego mieszkania pod klawiaturą.
+
 # 3.0.1
 Options partitions, zones and pgm_outputs are lists (see documentation). Version bump so Supervisor offers the update over an earlier 3.0.0 build with text options.
 

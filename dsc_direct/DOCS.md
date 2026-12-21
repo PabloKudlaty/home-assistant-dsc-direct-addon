@@ -1,4 +1,4 @@
-# DSC Direct 3.0.1 — mieszkania, klawiatura i sterowanie z Home Assistant
+# DSC Direct 3.0.2 — mieszkania, klawiatura i sterowanie z Home Assistant
 
 Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.0.0** (API mostka v2). Starsza integracja zgłosi niezgodną odpowiedź mostka. Zrób kopię konfiguracji przed aktualizacją. Całe sterowanie jest domyślnie wyłączone; aplikacja bez zmian opcji tylko monitoruje centralę.
 
@@ -56,8 +56,10 @@ Starsze opcje tekstowe (`labels`, `zone_types`, `zone_partitions`, `arm_partitio
 
 ## Panel Ingress
 
-- Zakładki mieszkań z wyświetlaczem stanu partycji i klawiaturą. Każde kliknięcie jest wysyłane od razu; wpisywane cyfry są pokazywane tylko jako kropki. Klawisze F/A/P trzeba przytrzymać 2 s jak na klawiaturze fizycznej.
-- Diody klawiatury (gotowość, czuwanie, pamięć, bypass, usterka, program, pożar) — TPI raportuje je tylko dla partycji 1.
+- Wszystkie mieszkania mają osobne płytki. Kliknij **Klawiatura** na płytce i sprawdź nazwę oraz numer partycji nad klawiaturą przed wpisaniem kodu. Na telefonie płytki są pod klawiaturą.
+- Wyświetlacz 2×16 pokazuje stan i przewijane komunikaty na podstawie danych TPI, a nie dokładną treść fizycznego LCD. Cyfry są maskowane, a klawisze wysyłane kolejno. Klawisze F/A/P wymagają przytrzymania przez 2 s. W trybie Demo polecenia nie są wysyłane.
+- TPI raportuje diody tylko dla partycji 1. Przy braku raportu diody Ready, Armed i Trouble odzwierciedlają dostępne dane o stanie partycji i usterkach systemu.
+- Przyciski w nagłówku zmieniają motyw (beż lub CRT) i wyciszają dźwięk klawiszy w przeglądarce, nie syrenę centrali. Przeglądarka zapamiętuje ustawienia, jeśli pozwala na zapis lokalny.
 - Przyciski gongu i wyjść PGM dla wybranego mieszkania.
 - Linie pogrupowane według mieszkań, z przyciskiem Bypass/Cofnij bypass.
 - Klawiatura wymaga HTTPS do Home Assistant, bo przesyła kod.

@@ -24,7 +24,7 @@ for f in m.FEATURES:m.settings['ha_'+f]=True
 snapshot=request()[1]
 assert {'api_version','addon_version','data_fresh','last_received','freshness_threshold_seconds','live','items','partitions','features','digits','zone_partitions','bypassed','pgm_outputs','keypad_leds','events','actions','boot','seq','zone_types','storage_problem','connection_uptime_seconds','reconnect_count'}<=snapshot.keys()
 assert 'control' not in snapshot
-assert snapshot['api_version']==2 and snapshot['addon_version']=='3.0.1' and snapshot['zone_types']=={'1':'door'}
+assert snapshot['api_version']==2 and snapshot['addon_version']=='3.0.2' and snapshot['zone_types']=={'1':'door'}
 assert snapshot['live'] and snapshot['data_fresh'] and snapshot['freshness_threshold_seconds']==30 and snapshot['digits']==4
 assert sorted(snapshot['partitions'])==['1','2'] and snapshot['partitions']['2']['name']=='Mieszkanie 2'
 assert snapshot['zone_partitions']=={'5':'2'} and snapshot['bypassed'] is None and snapshot['pgm_outputs']=={'1':'Brama'}

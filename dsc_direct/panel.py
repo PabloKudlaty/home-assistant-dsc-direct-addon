@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime
 SUPERVISOR='172.30.32.2'
 API_VERSION=2
-ADDON_VERSION='3.0.1'
+ADDON_VERSION='3.0.2'
 DATA_FRESH_SECONDS=30
 ZONE_TYPES={'door','motion','smoke','glass_break','water','other'}
 # TPI 071 accepts up to 6 keystrokes: digits, * #, F/A/P alarm keys, a–e function keys and < > arrows.
