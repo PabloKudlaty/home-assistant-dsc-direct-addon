@@ -1,3 +1,6 @@
+# 3.0.1
+Options partitions, zones and pgm_outputs are lists (see documentation). Version bump so Supervisor offers the update over an earlier 3.0.0 build with text options.
+
 # 3.0.0
 Breaking: bridge API v2 (requires integration 3.0.0). Partitions described in `partitions` act as apartments with per-partition control; zones grouped per partition (`zone_partitions` plus learning from alarm reports). Arm away/home/night, disarm, remote keypad sending every key press (TPI 071), zone bypass (*1, state from 616), chime (*4, state from 663/664), PGM outputs (020 with one-time 200 code reply) and keypad LEDs. Structured options: `partitions`, `zones` (auto-detected zones with optional name, type and partition) and `pgm_outputs` as lists; older text options remain readable. Ingress panel rebuilt with apartment tabs and a physical-style keypad. `arm_partition` is still read as a fallback.
 

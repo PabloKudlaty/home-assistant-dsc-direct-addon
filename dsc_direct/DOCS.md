@@ -1,4 +1,4 @@
-# DSC Direct 3.0.0 — mieszkania, klawiatura i sterowanie z Home Assistant
+# DSC Direct 3.0.1 — mieszkania, klawiatura i sterowanie z Home Assistant
 
 Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.0.0** (API mostka v2). Starsza integracja zgłosi niezgodną odpowiedź mostka. Zrób kopię konfiguracji przed aktualizacją. Całe sterowanie jest domyślnie wyłączone; aplikacja bez zmian opcji tylko monitoruje centralę.
 
