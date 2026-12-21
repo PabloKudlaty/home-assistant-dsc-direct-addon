@@ -12,41 +12,48 @@ panel_admin: true
 panel_icon: mdi:shield-home-outline
 panel_title: Alarm DSC
 options:
-  partitions: ""
-  zone_partitions: ""
+  evl_host: ""
+  evl_port: 4025
+  evl_password: ""
+  bridge_key: ""
+  pin_length: '4'
+  partitions: []
+  zones: []
   ha_arming: false
   ha_disarming: false
   ha_keypad: false
   ha_bypass: false
   ha_chime: false
   ha_pgm: false
-  pgm_outputs: ""
-  pin_length: '4'
-  diagnostics: false
-  evl_host: ""
-  evl_port: 4025
-  evl_password: ""
-  bridge_key: ""
+  pgm_outputs: []
   aliases: ""
-  labels: ""
-  zone_types: ""
+  diagnostics: false
 schema:
-  partitions: str?
-  zone_partitions: str?
+  evl_host: str
+  evl_port: port
+  evl_password: password
+  bridge_key: password
+  pin_length: match(^[46]$)
+  partitions:
+    - partition: int(1,8)
+      name: str
+  zones:
+    - zone: int(1,64)
+      name: str?
+      type: list(door|motion|smoke|glass_break|water|other)?
+      partition: int(1,8)?
   ha_arming: bool
   ha_disarming: bool
   ha_keypad: bool
   ha_bypass: bool
   ha_chime: bool
   ha_pgm: bool
-  pgm_outputs: str?
-  pin_length: match(^[46]$)
-  diagnostics: bool
-  evl_host: str
-  evl_port: port
-  evl_password: password
-  bridge_key: password
+  pgm_outputs:
+    - output: int(1,4)
+      name: str
   aliases: str?
+  diagnostics: bool
   labels: str?
   zone_types: str?
+  zone_partitions: str?
   arm_partition: int(0,8)?

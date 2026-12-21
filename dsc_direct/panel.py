@@ -57,11 +57,53 @@ def partition_mapping(text,legacy=0):
  legacy=str(legacy)
  if not out and re.fullmatch('[1-8]',legacy):out={legacy:'Partycja '+legacy}
  return out
-aliases=mapping(settings.get('aliases'),9999);labels=mapping(settings.get('labels'),64);zone_types,zone_types_invalid=parse_zone_types(settings.get('zone_types'))
+def option_name(value,what):
+ if not isinstance(value,str) or not value.strip().isprintable() or not 1<=len(value.strip())<=40:raise ValueError(what+': nazwa musi mieć 1–40 znaków')
+ return value.strip()
+def option_number(entry,field,limit,seen,what):
+ value=entry.get(field) if isinstance(entry,dict) else None
+ if type(value) is not int or not 1<=value<=limit or str(value) in seen:raise ValueError(what+': podaj unikalne '+field+' 1–'+str(limit))
+ return str(value)
+def zone_options(entries):
+ """zones: [{zone, name?, type?, partition?}] → names, types and partitions of auto-detected zones."""
+ names,kinds,parts={},{},{}
+ if not isinstance(entries,list):raise ValueError('Opcja zones musi być listą')
+ seen=set()
+ for entry in entries:
+  zone=option_number(entry,'zone',64,seen,'zones');seen.add(zone)
+  if entry.get('name') not in (None,''):names[zone]=option_name(entry['name'],'zones L'+zone)
+  kind=entry.get('type')
+  if kind not in (None,''):
+   if not isinstance(kind,str) or kind.lower() not in ZONE_TYPES:raise ValueError('zones L'+zone+': typ musi być jednym z: '+', '.join(sorted(ZONE_TYPES)))
+   kinds[zone]=kind.lower()
+  part=entry.get('partition')
+  if part is not None:
+   if type(part) is not int or not 1<=part<=8:raise ValueError('zones L'+zone+': partition musi być 1–8')
+   parts[zone]=str(part)
+ return names,kinds,parts
+def numbered_names(entries,field,limit,what):
+ if isinstance(entries,str):return mapping(entries,limit)
+ if not isinstance(entries,list):raise ValueError('Opcja '+what+' musi być listą')
+ out={}
+ for entry in entries:
+  number=option_number(entry,field,limit,out,what);out[number]=option_name(entry.get('name'),what+' '+number)
+ return out
+def partition_options(entries,legacy=0):
+ out=numbered_names(entries,'partition',8,'partitions')
+ legacy=str(legacy)
+ if not out and re.fullmatch('[1-8]',legacy):out={legacy:'Partycja '+legacy}
+ return out
+def legacy_text(name):
+ value=settings.get(name);return value if isinstance(value,str) else ''
+aliases=mapping(settings.get('aliases'),9999)
+# Structured `zones` entries win over the older text options labels/zone_types/zone_partitions.
+zone_names,zone_kinds,zone_parts=zone_options(settings.get('zones') or [])
+labels=mapping(legacy_text('labels'),64);labels.update(zone_names)
+zone_types,zone_types_invalid=parse_zone_types(legacy_text('zone_types'));zone_types.update(zone_kinds)
 # Only partitions described in options are exposed and controllable (one partition = one apartment).
-partition_names=partition_mapping(settings.get('partitions'),settings.get('arm_partition',0))
-zone_partition_config=number_mapping(settings.get('zone_partitions'),64,8)
-pgm_outputs=mapping(settings.get('pgm_outputs'),4)
+partition_names=partition_options(settings.get('partitions') or [],settings.get('arm_partition',0))
+zone_partition_config=number_mapping(legacy_text('zone_partitions'),64,8);zone_partition_config.update(zone_parts)
+pgm_outputs=numbered_names(settings.get('pgm_outputs') or [],'output',4,'pgm_outputs')
 state.update(bridge_host=socket.gethostname(),actions={},labels=labels,zone_types=zone_types,zone_types_invalid=zone_types_invalid,seen=[],faults={},partitions=[],zone_part={},bypassed=[],bypass_known=False,leds={})
 boot=secrets.token_hex(10);seq=0;queue=deque(maxlen=500)
 import sqlite3
@@ -490,9 +532,8 @@ def restore(host):
    learned=old.get('zone_partitions',{})
    state['zone_part']={z:p for z,p in learned.items() if re.fullmatch('[1-9][0-9]?',str(z)) and int(z)<=64 and re.fullmatch('[1-8]',str(p))}
  except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
- for i in labels:
-  if i not in state['seen']:state['seen'].append(i)
- for i in zone_types:
+ # Described zones appear immediately; others appear once the panel reports activity.
+ for i in [*labels,*zone_types,*zone_partition_config]:
   if i not in state['seen']:state['seen'].append(i)
 def save():
  try:

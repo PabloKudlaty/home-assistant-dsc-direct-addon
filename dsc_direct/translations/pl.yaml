@@ -16,18 +16,6 @@ configuration:
   aliases:
     name: Nazwy kont DSC
     description: 'Przykład: 1=Domownik A;2=Domownik B. Numery kont, nigdy PIN-y.'
-  labels:
-    name: Nazwy linii
-    description: 'Przykład: 1=Drzwi;2=Salon'
-  zone_types:
-    name: Ręczne typy urządzeń linii
-    description: 'To tylko ręczne oznaczenia; TPI nie podaje typu linii. Przykład: 1=door;2=motion'
-  partitions:
-    name: Mieszkania (opisane partycje)
-    description: 'Tylko wymienione partycje są widoczne i sterowalne. Przykład: 1=Mieszkanie 1;2=Mieszkanie 2'
-  zone_partitions:
-    name: Przypisanie linii do partycji
-    description: 'Grupuje czujki według mieszkań. Przykład: 1=1;2=1;5=2. Linie z raportów alarmowych są uczone automatycznie; ta opcja ma pierwszeństwo.'
   pin_length:
     name: Długość PIN-u DSC (4 lub 6)
     description: Dozwolone są wyłącznie wartości 4 lub 6; wcześniejsze wartości liczbowe są obsługiwane.
@@ -48,6 +36,42 @@ configuration:
     name: Przełączanie gongu (*4)
   ha_pgm:
     name: Wyjścia PGM (sterowanie wyjściem 1–4)
+  partitions:
+    name: Mieszkania (partycje)
+    description: Tylko wymienione partycje s? widoczne i sterowalne.
+    fields:
+      partition:
+        name: Numer partycji (1?8)
+      name:
+        name: Nazwa
+  zones:
+    name: Opis linii
+    description: Linie s? wykrywane automatycznie. Tu mo?esz nada? nazw?, typ i mieszkanie. Bez partition mieszkanie jest uczone z raport?w alarmowych.
+    fields:
+      zone:
+        name: Numer linii (1?64)
+      name:
+        name: Nazwa
+      type:
+        name: Typ (door, motion, smoke, glass_break, water, other)
+      partition:
+        name: Mieszkanie (partycja 1?8)
   pgm_outputs:
-    name: Nazwy wyjść PGM
-    description: 'Widoczne są tylko wymienione wyjścia. Przykład: 1=Brama;2=Garaż'
+    name: Wyj?cia PGM
+    description: Widoczne s? tylko wymienione wyj?cia.
+    fields:
+      output:
+        name: Numer wyj?cia (1?4)
+      name:
+        name: Nazwa
+  labels:
+    name: Nazwy linii (stary format)
+    description: 'Zast?pione przez zones. Przyk?ad: 1=Drzwi;2=Salon'
+  zone_types:
+    name: Typy linii (stary format)
+    description: 'Zast?pione przez zones. Przyk?ad: 1=door;2=motion'
+  zone_partitions:
+    name: Przypisanie linii do partycji (stary format)
+    description: 'Zast?pione przez zones. Przyk?ad: 1=1;5=2'
+  arm_partition:
+    name: Partycja z wersji 2.x (stary format)

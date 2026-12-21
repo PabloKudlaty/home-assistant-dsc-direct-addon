@@ -22,9 +22,23 @@ class Tests(unittest.TestCase):
   self.assertEqual(sorted(m.control_snapshot()['partitions']),['1','2'])
   self.assertEqual(m.arm(dict(pin='0739',partition='3',token=m.ctl('3')['nonce']))[0],409);self.assertFalse(m.channel.sent)
  def test_legacy_arm_partition_option(self):
-  self.assertEqual(m.partition_mapping('',2),{'2':'Partycja 2'})
-  self.assertEqual(m.partition_mapping('1=Mieszkanie A',2),{'1':'Mieszkanie A'})
-  self.assertEqual(m.partition_mapping('',0),{})
+  self.assertEqual(m.partition_options([],2),{'2':'Partycja 2'})
+  self.assertEqual(m.partition_options([{'partition':1,'name':'Mieszkanie A'}],2),{'1':'Mieszkanie A'})
+  self.assertEqual(m.partition_options('1=Mieszkanie A'),{'1':'Mieszkanie A'})
+  self.assertEqual(m.partition_options([],0),{})
+ def test_structured_zone_and_partition_options(self):
+  zones=[{'zone':1,'name':'Tylne wejscie','type':'door'},{'zone':2,'name':'pir Biuro','type':'motion'},
+         {'zone':13,'name':'Drzwi mieszkanie 4a','type':'door','partition':2},{'zone':14,'type':'motion'},{'zone':20}]
+  names,kinds,parts=m.zone_options(zones)
+  self.assertEqual(names,{'1':'Tylne wejscie','2':'pir Biuro','13':'Drzwi mieszkanie 4a'})
+  self.assertEqual(kinds,{'1':'door','2':'motion','13':'door','14':'motion'})
+  self.assertEqual(parts,{'13':'2'})
+  self.assertEqual(m.partition_options([{'partition':1,'name':'AlarmDom'},{'partition':2,'name':'Alarm 4A'},{'partition':3,'name':'Alarm 1a'}]),{'1':'AlarmDom','2':'Alarm 4A','3':'Alarm 1a'})
+  self.assertEqual(m.numbered_names([{'output':1,'name':'Brama'}],'output',4,'pgm_outputs'),{'1':'Brama'})
+  for bad in ([{'zone':1},{'zone':1}],[{'zone':65}],[{'zone':'1'}],[{'zone':1,'type':'window'}],[{'zone':1,'partition':9}],[{'zone':1,'name':'x'*41}],{'1':{'name':'A'}}):
+   with self.assertRaises(ValueError):m.zone_options(bad)
+  for bad in ([{'partition':1,'name':'A'},{'partition':1,'name':'B'}],[{'partition':9,'name':'A'}],[{'partition':1}]):
+   with self.assertRaises(ValueError):m.partition_options(bad)
  def test_once(self):
   x=self.request();self.assertEqual(m.arm(x.copy())[0],202);self.assertEqual(self.sent(),['03310739']);self.assertEqual(m.arm(x)[0],409);self.assertEqual(m.arm(self.request())[0],409)
   self.assertEqual(m.arm(self.request(p='2'))[0],202);self.assertEqual(self.sent()[-1],'03320739')

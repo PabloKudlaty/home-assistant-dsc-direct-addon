@@ -5,18 +5,54 @@ Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.0.0** (API mostka v2).
 ## Szybki start
 
 1. Zaktualizuj aplikację i integrację do 3.0.0. Zachowaj `bridge_key`, hasło EVL4 i nazwy.
-2. Opisz mieszkania w opcji `partitions`, np. `1=Mieszkanie 1;2=Mieszkanie 2;3=Mieszkanie 3`. Tylko opisane partycje są widoczne w HA i sterowalne. Pozostałe partycje centrali są nadal zapisywane w historii.
-3. Przypisz linie do mieszkań w `zone_partitions`, np. `1=1;2=1;3=1;4=2;5=2`. Linie zgłoszone w raportach alarmowych (601–604) są przypisywane automatycznie i zapamiętywane; wpis w opcji ma pierwszeństwo.
+2. Opisz mieszkania w opcji `partitions` i linie w opcji `zones` (przykład niżej). Tylko opisane partycje są widoczne w HA i sterowalne; pozostałe partycje centrali są nadal zapisywane w historii.
+3. Linie są **wykrywane automatycznie** z raportów centrali. Wpis w `zones` jest opcjonalny i dodaje nazwę, typ (`door`, `motion`, `smoke`, `glass_break`, `water`, `other`) oraz mieszkanie (`partition`). Bez `partition` mieszkanie linii jest uczone z raportów alarmowych (601–604) i zapamiętywane; wpis w opcji ma pierwszeństwo.
 4. Ustaw `pin_length` (4 lub 6) i włącz potrzebne funkcje (wszystkie domyślnie `false`):
    - `ha_arming` — uzbrajanie: poza domem (033 z kodem), w domu (031) i bez zwłoki wejścia / noc (032). Dla 031/032 centrala żąda kodu (900); aplikacja odpowiada jednorazowo poleceniem 200 w ciągu 10 s, kod nie jest zapisywany.
    - `ha_disarming` — rozbrajanie kodem (040) w czuwaniu i w czasie na wejście.
    - `ha_keypad` — zdalna klawiatura. **Każde kliknięcie** jest od razu wysyłane do centrali poleceniem 071 (partycja + klawisz), w tej samej kolejności co na klawiaturze fizycznej. Dostępne: 0–9, `*`, `#`, klawisze funkcyjne F1–F5 (a–e), strzałki `<` `>` oraz F/A/P (pożar, pomoc, napad). Klawiatura nie ma ograniczeń — umożliwia też menu `*5`, `*6`, `*8`, jeśli znasz odpowiednie kody.
    - `ha_bypass` — bypass linii (`*1` + numer linii + `#`) dla rozbrojonego mieszkania. Stan bypassu pochodzi z raportu centrali 616. Jeśli centrala wymaga kodu do bypassu, użyj klawiatury.
    - `ha_chime` — gong (`*4`). Stan z raportów 663/664; do pierwszego raportu stan jest nieznany.
-   - `ha_pgm` — wyjścia PGM (020, `*7`). Opisz wyjścia w `pgm_outputs`, np. `1=Brama;2=Garaż`. Gdy centrala wymaga kodu, podaj go w usłudze integracji.
+   - `ha_pgm` — wyjścia PGM (020, `*7`). Opisz wyjścia w `pgm_outputs` (przykład niżej). Gdy centrala wymaga kodu, podaj go w usłudze integracji.
 5. Zapisz opcje i zrestartuj aplikację. W HA pojawi się osobne urządzenie dla każdego mieszkania z jego czujkami, panelem alarmu, bypassami, gongiem i przyciskami PGM.
 
-Opcja `arm_partition` z wersji 2.x jest nadal odczytywana: gdy `partitions` jest puste, wskazana partycja zostaje opisana jako „Partycja N”.
+Przykład (edytor YAML w zakładce Konfiguracja aplikacji):
+
+```yaml
+partitions:
+  - partition: 1
+    name: AlarmDom
+  - partition: 2
+    name: Alarm 4A
+  - partition: 3
+    name: Alarm 1a
+zones:
+  - zone: 1
+    name: Tylne wejscie
+    type: door
+  - zone: 2
+    name: pir Biuro
+    type: motion
+  - zone: 5
+    name: Drzwi mieszkanie 1a
+    type: door
+    partition: 3
+  - zone: 6
+    name: pir Mieszkanie 1a
+    type: motion
+    partition: 3
+  - zone: 13
+    name: Drzwi mieszkanie 4a
+    type: door
+    partition: 2
+pgm_outputs:
+  - output: 1
+    name: Brama
+```
+
+Opcje mają postać listy, bo Supervisor nie przyjmuje w opcjach map z numerami jako kluczami (`1:`, `2:`) — takie klucze są pomijane.
+
+Starsze opcje tekstowe (`labels`, `zone_types`, `zone_partitions`, `arm_partition`) są nadal odczytywane, ale wpisy w `zones` i `partitions` mają pierwszeństwo.
 
 ## Panel Ingress
 
@@ -49,12 +85,12 @@ Polecenia `POST` (JSON, maks. 256 B, bearer): `/arm` `{partition, token, pin, mo
 ## Konfiguracja
 
 - `evl_host`, `evl_port` (4025), `evl_password` (hasło lokalne EVL4, nie PIN), `bridge_key` (32–128 znaków A–Z, a–z, 0–9, `_`, `-`).
-- `partitions`: `numer=nazwa`, numery 1–8. `zone_partitions`: `linia=partycja`, linie 1–64. `pgm_outputs`: `wyjście=nazwa`, wyjścia 1–4.
-- `labels`: np. `2=Drzwi;6=Salon`. `aliases`: np. `1=Domownik A` (numery kont, nigdy PIN-y).
-- `zone_types`: ręczne typy linii (`door`, `motion`, `smoke`, `glass_break`, `water`, `other`); TPI ich nie podaje.
+- `partitions`: lista `{partition: 1–8, name}`. `zones`: lista `{zone: 1–64, name?, type?, partition?}`. `pgm_outputs`: lista `{output: 1–4, name}`.
+- `aliases`: np. `1=Domownik A` (numery kont, nigdy PIN-y).
+- Typy linii są ręcznymi oznaczeniami — TPI ich nie podaje. W HA ustalają klasę czujnika alarmu linii (ruch, dym, zalanie itd.).
 - `pin_length`: 4 lub 6. `diagnostics`: zamaskowany ślad 100 ramek TPI i eksport diagnostyczny.
 
-Błędny format `partitions`, `zone_partitions` lub `pgm_outputs` zatrzymuje start aplikacji z komunikatem w logu.
+Powtórzony numer linii, partycji lub wyjścia albo nazwa dłuższa niż 40 znaków zatrzymuje start aplikacji z komunikatem w logu.
 
 ## Przykład dashboardu Lovelace
 
