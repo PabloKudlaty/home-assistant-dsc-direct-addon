@@ -1,4 +1,4 @@
-# DSC Direct 3.2.0 — mieszkania, klawiatura i sterowanie z Home Assistant
+# DSC Direct 3.2.1 — mieszkania, klawiatura i sterowanie z Home Assistant
 
 Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.1.0** (API mostka v2). Starsza integracja zgłosi niezgodną odpowiedź mostka. Zrób kopię konfiguracji przed aktualizacją. Całe sterowanie jest domyślnie wyłączone; aplikacja bez zmian opcji tylko monitoruje centralę.
 
@@ -9,7 +9,7 @@ Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.1.0** (API mostka v2).
 3. Linie są **wykrywane automatycznie** z raportów centrali. Wpis w `zones` jest opcjonalny i dodaje nazwę, typ (`door`, `motion`, `smoke`, `glass_break`, `water`, `other`) oraz mieszkanie (`partition`). Bez `partition` mieszkanie linii jest uczone z raportów alarmowych (601–604) i zapamiętywane; wpis w opcji ma pierwszeństwo.
 4. Ustaw `pin_length` (4 lub 6) i włącz potrzebne funkcje (wszystkie domyślnie `false`):
    - `ha_arming` — uzbrajanie: poza domem (033 z kodem), w domu (031) i bez zwłoki wejścia / noc (032). Dla 031/032 centrala żąda kodu (900); aplikacja odpowiada jednorazowo poleceniem 200 w ciągu 10 s, kod nie jest zapisywany.
-   - `ha_disarming` — rozbrajanie kodem (040) w czuwaniu i w czasie na wejście.
+   - `ha_disarming` — rozbrajanie kodem (040) w czuwaniu, w czasie na wejście i w czasie na wyjście (anulowanie uzbrajania). Jeśli EVL4 odrzuci 040 w czasie na wyjście, aplikacja raz wpisze kod klawiszami (071).
    - `ha_keypad` — zdalna klawiatura. **Każde kliknięcie** jest od razu wysyłane do centrali poleceniem 071 (partycja + klawisz), w tej samej kolejności co na klawiaturze fizycznej. Dostępne: 0–9, `*`, `#`, klawisze funkcyjne F1–F5 (a–e), strzałki `<` `>` oraz F/A/P (pożar, pomoc, napad). Klawiatura nie ma ograniczeń — umożliwia też menu `*5`, `*6`, `*8`, jeśli znasz odpowiednie kody.
    - `ha_bypass` — bypass linii (`*1` + numer linii + `#`) dla rozbrojonego mieszkania. Stan bypassu pochodzi z raportu centrali 616. Jeśli centrala po `*1` pyta o kod, włącz `bypass_code: true`: panel poprosi wtedy o kod administratora i wyśle `*1` + kod + numer linii + `#`. **Nie włączaj tej opcji, jeśli centrala nie pyta o kod** — odczytałaby cyfry kodu jako numery linii. Przełączniki bypassu w HA nie mogą zapytać o kod, więc przy tej opcji użyj panelu, karty klawiatury lub usługi `bypass_zone` z polem `code`.
    - `ha_chime` — gong (`*4`). Stan z raportów 663/664; do pierwszego raportu stan jest nieznany. `*4` tylko przełącza gong, więc przy nieznanym stanie aplikacja po raporcie w razie potrzeby przełączy go jeszcze raz.

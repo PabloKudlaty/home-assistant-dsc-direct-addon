@@ -1,5 +1,5 @@
 name: DSC Direct
-version: '3.2.0'
+version: '3.2.1'
 slug: dsc_direct
 description: Monitor i klawiatura DSC przez lokalną sesję TPI z EVL4
 arch: [amd64, aarch64]

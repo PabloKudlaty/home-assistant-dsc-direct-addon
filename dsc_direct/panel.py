@@ -15,11 +15,13 @@ from pathlib import Path
 
 SUPERVISOR = '172.30.32.2'
 API_VERSION = 2
-ADDON_VERSION = '3.2.0'
+ADDON_VERSION = '3.2.1'
 DATA_FRESH_SECONDS = 30
 # Consecutive damaged frames after which the TPI session is reopened instead of only resynchronised.
 BAD_FRAME_LIMIT = 3
 RESYNC_SECONDS = 10
+# 502 detail: a disarm command was sent while the system is not armed.
+NOT_ARMED_ERROR = '023'
 ZONE_TYPES = {'door', 'motion', 'smoke', 'glass_break', 'water', 'other'}
 # TPI 071 accepts up to 6 keystrokes: digits, * #, F/A/P alarm keys, a–e function keys and < > arrows.
 KEY_PATTERN = re.compile(r'[0-9*#FAPabcde<>]{1,6}')
@@ -361,6 +363,7 @@ def ctl(p):
             deadline=0.0,
             disarm_block=0.0,
             disarm_wait=0.0,
+            disarm_code=None,
             notice='',
             pending=None,
             chime=None,
@@ -554,8 +557,8 @@ def disarm_reason(p, status, fresh):
         return 'Partycja nie jest opisana w opcji partitions.'
     if not fresh or now < until or digits not in (4, 6):
         return 'Brak gotowej sesji DSC.'
-    if status not in ('armed_away', 'armed_home', 'armed_night', 'pending'):
-        return 'Wymagane czuwanie lub czas na wejście. Użyj klawiatury.'
+    if status not in ('armed_away', 'armed_home', 'armed_night', 'arming', 'pending'):
+        return 'Partycja nie jest uzbrojona ani w trakcie uzbrajania.'
     if partition_alarm(p, tamper=False):
         return 'Alarm aktywny. Użyj klawiatury.'
     if now < ctl(p)['disarm_block']:
@@ -580,10 +583,13 @@ def disarm(req):
         c['disarm_block'] = now + 60
         c['disarm_wait'] = now + 12
         c['deadline'] = 0
+        # EVL4 may refuse 040 before the exit delay ends; see check_disarm.
+        c['disarm_code'] = pin if info['status'] == 'arming' else None
         try:
             transmit('040' + p + pin)
         except OSError:
             c['disarm_wait'] = 0
+            c['disarm_code'] = None
             c['notice'] = 'P' + p + ' · Nieznany wynik rozbrajania. Sprawdź klawiaturę.'
             return 503, c['notice']
         finally:
@@ -770,6 +776,24 @@ def answer_code_request(d):
         code = None
 
 
+def cancel_exit_delay(p, x):
+    """Type the code once like a physical keypad, only while the exit delay is still running.
+
+    On a disarmed partition the same keys would arm it.
+    """
+    code = x['disarm_code']
+    x['disarm_code'] = None
+    if code is None or partition_status(p) != 'arming' or typing_code():
+        return False
+    try:
+        transmit('071' + p + code)
+        return True
+    except OSError:
+        return False
+    finally:
+        code = None
+
+
 def check_disarm(c='', d=''):
     now = time.monotonic()
     for p, x in controls.items():
@@ -779,11 +803,14 @@ def check_disarm(c='', d=''):
             msg = 'Brak potwierdzenia rozbrojenia. Sprawdź klawiaturę.'
         elif (c == '655' and d == p) or (c == '750' and re.fullmatch(p + '[0-9]{4}', d)) or (c == '751' and d == p):
             msg = 'Centrala potwierdziła rozbrojenie.'
+        elif c == '502' and d == NOT_ARMED_ERROR and cancel_exit_delay(p, x):
+            continue
         elif c in ('501', '502', '900') or (c in ('658', '670', '671') and d[:1] in ('', p)) or (c == '654' and d == p):
             msg = 'Nie potwierdzono rozbrojenia. Sprawdź klawiaturę.'
         else:
             continue
         x['disarm_wait'] = 0
+        x['disarm_code'] = None
         x['notice'] = 'P' + p + ' · ' + msg
         event('System', x['notice'], partition=int(p))
 

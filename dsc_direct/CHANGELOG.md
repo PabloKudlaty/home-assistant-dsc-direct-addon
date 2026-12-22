@@ -1,3 +1,7 @@
+# 3.2.1
+
+- Rozbrojenie działa także w czasie na wyjście, więc uzbrajanie można anulować z HA. Integracja nie wymaga aktualizacji.
+
 # 3.2.0
 
 - Bypass z kodem: nowa opcja `bypass_code` dla central, które po `*1` pytają o kod. Panel prosi o kod administratora i wysyła `*1` + kod + numer linii + `#`. Domyślnie wyłączona — włącz ją tylko, gdy centrala rzeczywiście pyta o kod.

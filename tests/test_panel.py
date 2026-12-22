@@ -261,6 +261,53 @@ class Tests(unittest.TestCase):
         m.observe('500', '071')
         self.assertIn('Brak potwierdzenia', m.ctl('2')['notice'])
 
+    def test_disarm_during_exit_delay(self):
+        def disarm():
+            token = m.partition_info('1')['disarm_token']
+            m.ctl('1')['disarm_block'] = 0
+            return m.disarm(dict(partition='1', token=token or m.ctl('1')['nonce'], pin='0739'))[0]
+
+        self.assertEqual(disarm(), 409)
+        self.report('656', '1')
+        self.assertEqual(disarm(), 202)
+        self.assertEqual(self.sent(), ['04010739'])
+        self.report('655', '1')
+        self.assertIn('potwierdziła', m.ctl('1')['notice'])
+
+        # EVL4 refuses 040 during the exit delay: the code is typed once, never twice.
+        m.channel.sent.clear()
+        m.ctl('1')['disarm_block'] = 0
+        self.report('656', '1')
+        self.assertEqual(disarm(), 202)
+        self.report('502', '023')
+        self.assertEqual(self.sent(), ['04010739', '07110739'])
+        self.assertTrue(m.ctl('1')['disarm_wait'])
+        self.report('502', '023')
+        self.assertEqual(len(m.channel.sent), 2)
+        self.assertIn('Nie potwierdzono', m.ctl('1')['notice'])
+        self.assertNotIn('0739', json.dumps([m.state, list(m.trace), list(m.queue), m.control_snapshot()]))
+
+    def test_disarm_code_is_not_typed_outside_exit_delay(self):
+        for state, error in ((('652', '10'), '023'), (('656', '1'), '018')):
+            with self.subTest(state=state):
+                m.channel.sent.clear()
+                self.report(*state)
+                m.ctl('1')['disarm_block'] = 0
+                token = m.partition_info('1')['disarm_token']
+                self.assertEqual(m.disarm(dict(partition='1', token=token, pin='0739'))[0], 202)
+                self.report('502', error)
+                self.assertEqual(len(m.channel.sent), 1)
+                self.assertIsNone(m.ctl('1')['disarm_code'])
+        # The partition became disarmed before the refusal arrived: typing the code now would arm it.
+        m.channel.sent.clear()
+        self.report('656', '1')
+        m.ctl('1')['disarm_block'] = 0
+        token = m.partition_info('1')['disarm_token']
+        self.assertEqual(m.disarm(dict(partition='1', token=token, pin='0739'))[0], 202)
+        self.report('650', '1')
+        self.report('502', '023')
+        self.assertEqual(self.sent(), ['04010739'])
+
     def test_bypass_with_code(self):
         request = dict(partition='1', zone='5', bypass=True)
         # Without the option the panel would take the code digits for zone numbers.
