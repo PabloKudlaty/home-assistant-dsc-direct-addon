@@ -1,3 +1,22 @@
+# 3.1.0
+
+**Ważne poprawki bezpieczeństwa:**
+
+- Alarmy pożar/pomoc/napad (621–626) były odczytywane odwrotnie: początek alarmu jako jego koniec. Klucze `fault_620/622/624` w API mostka zastąpiły `fault_621/623/625`. Sprawdź automatyzacje używające tych encji.
+- Uszkodzona ramka TPI lub przerwane logowanie nie zatrzymuje już monitorowania do ręcznego restartu.
+- Użycie PGM (912) i zajęta partycja (673, 680) nie kasują stanu uzbrojenia i nie blokują rozbrojenia.
+- 660 (wyjście PGM w toku) nie jest już traktowane jako błąd uzbrojenia; rozpoznawane są właściwe raporty 658 i 659. Błąd jednej partycji nie przerywa uzbrajania innej.
+
+Pozostałe:
+
+- Nowe encje: czujka dymu 2-przewodowa (631), łączność ze stacją monitorowania (814), sabotaż modułu (829), obwód pożarowy (842). Kod pod przymusem (620) jest zdarzeniem alarmowym.
+- Poprawione opisy raportów 674, 680, 912, 921 i 922.
+- Gong ustawia się zgodnie z żądaniem także przy nieznanym stanie początkowym.
+- Po błędzie wysyłki klawiatura odrzuca resztę sekwencji zamiast wysłać niepełny kod.
+- Panel: opcje `panel_*` do wyłączania kart i dźwięku oraz karta kont z opcji `aliases`.
+- Uruchamianie razem z systemem (`boot: auto`).
+- Wymaga integracji 3.1.0.
+
 # 3.0.2
 
 - Panel Ingress: klawiatura retro obok płytek mieszkań, przewijany LCD 2×16, wyciszanie klawiszy i motywy beżowy oraz CRT.

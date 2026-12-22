@@ -36,42 +36,60 @@ configuration:
     name: Przełączanie gongu (*4)
   ha_pgm:
     name: Wyjścia PGM (sterowanie wyjściem 1–4)
+  panel_keypad:
+    name: 'Panel: karta Klawiatura'
+    description: Pokazuje klawiaturę z ekranem w panelu aplikacji. Zdalne użycie wymaga także ha_keypad.
+  panel_zones:
+    name: 'Panel: karta Linie'
+    description: Linie pogrupowane według mieszkań, ze stanem i bypassem.
+  panel_accounts:
+    name: 'Panel: karta Konta'
+    description: Konta DSC z nazwami z opcji aliases i ostatnią operacją.
+  panel_events:
+    name: 'Panel: karta Zdarzenia'
+    description: Dziennik zdarzeń z filtrami i eksportem CSV.
+  panel_outputs:
+    name: 'Panel: karta Wyjścia'
+    description: Gong i wyjścia PGM wybranego mieszkania.
+  panel_sound:
+    name: 'Panel: dźwięk klawiszy'
+    description: Krótki sygnał przy naciśnięciu klawisza lub wysłaniu polecenia w panelu.
   partitions:
     name: Mieszkania (partycje)
-    description: Tylko wymienione partycje s? widoczne i sterowalne.
+    description: Tylko wymienione partycje są widoczne i sterowalne.
     fields:
       partition:
-        name: Numer partycji (1?8)
+        name: Numer partycji (1–8)
       name:
         name: Nazwa
   zones:
     name: Opis linii
-    description: Linie s? wykrywane automatycznie. Tu mo?esz nada? nazw?, typ i mieszkanie. Bez partition mieszkanie jest uczone z raport?w alarmowych.
+    description: Linie są wykrywane automatycznie. Tu możesz nadać nazwę, typ i mieszkanie. Bez partition mieszkanie jest uczone z raportów alarmowych.
     fields:
       zone:
-        name: Numer linii (1?64)
+        name: Numer linii (1–64)
       name:
         name: Nazwa
       type:
         name: Typ (door, motion, smoke, glass_break, water, other)
       partition:
-        name: Mieszkanie (partycja 1?8)
+        name: Mieszkanie (partycja 1–8)
   pgm_outputs:
-    name: Wyj?cia PGM
-    description: Widoczne s? tylko wymienione wyj?cia.
+    name: Wyjścia PGM
+    description: Widoczne są tylko wymienione wyjścia.
     fields:
       output:
-        name: Numer wyj?cia (1?4)
+        name: Numer wyjścia (1–4)
       name:
         name: Nazwa
   labels:
     name: Nazwy linii (stary format)
-    description: 'Zast?pione przez zones. Przyk?ad: 1=Drzwi;2=Salon'
+    description: 'Zastąpione przez zones. Przykład: 1=Drzwi;2=Salon'
   zone_types:
     name: Typy linii (stary format)
-    description: 'Zast?pione przez zones. Przyk?ad: 1=door;2=motion'
+    description: 'Zastąpione przez zones. Przykład: 1=door;2=motion'
   zone_partitions:
     name: Przypisanie linii do partycji (stary format)
-    description: 'Zast?pione przez zones. Przyk?ad: 1=1;5=2'
+    description: 'Zastąpione przez zones. Przykład: 1=1;5=2'
   arm_partition:
     name: Partycja z wersji 2.x (stary format)

@@ -1,10 +1,10 @@
 name: DSC Direct
-version: '3.0.2'
+version: '3.1.0'
 slug: dsc_direct
 description: Monitor i klawiatura DSC przez lokalną sesję TPI z EVL4
 arch: [amd64, aarch64]
 startup: application
-boot: manual
+boot: auto
 stage: experimental
 ingress: true
 ingress_port: 8099
@@ -28,6 +28,12 @@ options:
   pgm_outputs: []
   aliases: ""
   diagnostics: false
+  panel_keypad: true
+  panel_zones: true
+  panel_accounts: true
+  panel_events: true
+  panel_outputs: true
+  panel_sound: true
 schema:
   evl_host: str
   evl_port: port
@@ -53,6 +59,12 @@ schema:
       name: str
   aliases: str?
   diagnostics: bool
+  panel_keypad: bool?
+  panel_zones: bool?
+  panel_accounts: bool?
+  panel_events: bool?
+  panel_outputs: bool?
+  panel_sound: bool?
   labels: str?
   zone_types: str?
   zone_partitions: str?

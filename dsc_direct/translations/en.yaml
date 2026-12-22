@@ -36,12 +36,30 @@ configuration:
     name: Chime toggle (*4)
   ha_pgm:
     name: PGM outputs (command output 1–4)
+  panel_keypad:
+    name: 'Panel: Keypad card'
+    description: Shows the keypad with its display in the app panel. Remote use also needs ha_keypad.
+  panel_zones:
+    name: 'Panel: Zones card'
+    description: Zones grouped by apartment, with their state and bypass.
+  panel_accounts:
+    name: 'Panel: Accounts card'
+    description: DSC accounts named in the aliases option, with their last operation.
+  panel_events:
+    name: 'Panel: Events card'
+    description: Event journal with filters and CSV export.
+  panel_outputs:
+    name: 'Panel: Outputs card'
+    description: Chime and PGM outputs of the selected apartment.
+  panel_sound:
+    name: 'Panel: key sound'
+    description: Short beep when a key is pressed or a command is sent in the panel.
   partitions:
     name: Apartments (partitions)
     description: Only listed partitions are exposed and controllable.
     fields:
       partition:
-        name: Partition number (1?8)
+        name: Partition number (1–8)
       name:
         name: Name
   zones:
@@ -49,19 +67,19 @@ configuration:
     description: Zones are detected automatically. Add a name, type and apartment here. Without partition, the apartment is learned from alarm reports.
     fields:
       zone:
-        name: Zone number (1?64)
+        name: Zone number (1–64)
       name:
         name: Name
       type:
         name: Type (door, motion, smoke, glass_break, water, other)
       partition:
-        name: Apartment (partition 1?8)
+        name: Apartment (partition 1–8)
   pgm_outputs:
     name: PGM outputs
     description: Only listed outputs are exposed.
     fields:
       output:
-        name: Output number (1?4)
+        name: Output number (1–4)
       name:
         name: Name
   labels:

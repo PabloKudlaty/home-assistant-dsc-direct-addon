@@ -1,10 +1,10 @@
-# DSC Direct 3.0.2 — mieszkania, klawiatura i sterowanie z Home Assistant
+# DSC Direct 3.1.0 — mieszkania, klawiatura i sterowanie z Home Assistant
 
-Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.0.0** (API mostka v2). Starsza integracja zgłosi niezgodną odpowiedź mostka. Zrób kopię konfiguracji przed aktualizacją. Całe sterowanie jest domyślnie wyłączone; aplikacja bez zmian opcji tylko monitoruje centralę.
+Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.1.0** (API mostka v2). Starsza integracja zgłosi niezgodną odpowiedź mostka. Zrób kopię konfiguracji przed aktualizacją. Całe sterowanie jest domyślnie wyłączone; aplikacja bez zmian opcji tylko monitoruje centralę.
 
 ## Szybki start
 
-1. Zaktualizuj aplikację i integrację do 3.0.0. Zachowaj `bridge_key`, hasło EVL4 i nazwy.
+1. Zaktualizuj aplikację i integrację do 3.1.0. Zachowaj `bridge_key`, hasło EVL4 i nazwy.
 2. Opisz mieszkania w opcji `partitions` i linie w opcji `zones` (przykład niżej). Tylko opisane partycje są widoczne w HA i sterowalne; pozostałe partycje centrali są nadal zapisywane w historii.
 3. Linie są **wykrywane automatycznie** z raportów centrali. Wpis w `zones` jest opcjonalny i dodaje nazwę, typ (`door`, `motion`, `smoke`, `glass_break`, `water`, `other`) oraz mieszkanie (`partition`). Bez `partition` mieszkanie linii jest uczone z raportów alarmowych (601–604) i zapamiętywane; wpis w opcji ma pierwszeństwo.
 4. Ustaw `pin_length` (4 lub 6) i włącz potrzebne funkcje (wszystkie domyślnie `false`):
@@ -12,7 +12,7 @@ Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.0.0** (API mostka v2).
    - `ha_disarming` — rozbrajanie kodem (040) w czuwaniu i w czasie na wejście.
    - `ha_keypad` — zdalna klawiatura. **Każde kliknięcie** jest od razu wysyłane do centrali poleceniem 071 (partycja + klawisz), w tej samej kolejności co na klawiaturze fizycznej. Dostępne: 0–9, `*`, `#`, klawisze funkcyjne F1–F5 (a–e), strzałki `<` `>` oraz F/A/P (pożar, pomoc, napad). Klawiatura nie ma ograniczeń — umożliwia też menu `*5`, `*6`, `*8`, jeśli znasz odpowiednie kody.
    - `ha_bypass` — bypass linii (`*1` + numer linii + `#`) dla rozbrojonego mieszkania. Stan bypassu pochodzi z raportu centrali 616. Jeśli centrala wymaga kodu do bypassu, użyj klawiatury.
-   - `ha_chime` — gong (`*4`). Stan z raportów 663/664; do pierwszego raportu stan jest nieznany.
+   - `ha_chime` — gong (`*4`). Stan z raportów 663/664; do pierwszego raportu stan jest nieznany. `*4` tylko przełącza gong, więc przy nieznanym stanie aplikacja po raporcie w razie potrzeby przełączy go jeszcze raz.
    - `ha_pgm` — wyjścia PGM (020, `*7`). Opisz wyjścia w `pgm_outputs` (przykład niżej). Gdy centrala wymaga kodu, podaj go w usłudze integracji.
 5. Zapisz opcje i zrestartuj aplikację. W HA pojawi się osobne urządzenie dla każdego mieszkania z jego czujkami, panelem alarmu, bypassami, gongiem i przyciskami PGM.
 
@@ -21,28 +21,28 @@ Przykład (edytor YAML w zakładce Konfiguracja aplikacji):
 ```yaml
 partitions:
   - partition: 1
-    name: AlarmDom
+    name: Mieszkanie A
   - partition: 2
-    name: Alarm 4A
+    name: Mieszkanie B
   - partition: 3
-    name: Alarm 1a
+    name: Mieszkanie C
 zones:
   - zone: 1
-    name: Tylne wejscie
+    name: Drzwi A
     type: door
   - zone: 2
-    name: pir Biuro
+    name: Czujka A
     type: motion
   - zone: 5
-    name: Drzwi mieszkanie 1a
+    name: Drzwi C
     type: door
     partition: 3
   - zone: 6
-    name: pir Mieszkanie 1a
+    name: Czujka C
     type: motion
     partition: 3
   - zone: 13
-    name: Drzwi mieszkanie 4a
+    name: Drzwi B
     type: door
     partition: 2
 pgm_outputs:
@@ -62,15 +62,26 @@ Starsze opcje tekstowe (`labels`, `zone_types`, `zone_partitions`, `arm_partitio
 - Przyciski w nagłówku zmieniają motyw (beż lub CRT) i wyciszają dźwięk klawiszy w przeglądarce, nie syrenę centrali. Przeglądarka zapamiętuje ustawienia, jeśli pozwala na zapis lokalny.
 - Przyciski gongu i wyjść PGM dla wybranego mieszkania.
 - Linie pogrupowane według mieszkań, z przyciskiem Bypass/Cofnij bypass.
+- Karty i dźwięk klawiszy wyłączysz opcjami `panel_keypad`, `panel_zones`, `panel_accounts`, `panel_events`, `panel_outputs` i `panel_sound`.
+- Karta kont pokazuje konta z opcji `aliases` i ostatnią operację każdego z nich od uruchomienia aplikacji.
+- Jeśli klawisz nie dotrze do centrali, reszta sekwencji jest odrzucana. Naciśnij `#` i wpisz kod od nowa.
 - Klawiatura wymaga HTTPS do Home Assistant, bo przesyła kod.
 
 ## Bezpieczeństwo
 
 - Każdy, kto ma dostęp do klawiatury w HA (karta, usługa `dsc_direct.keypress`) lub panelu aplikacji, obsługuje centralę jak klawiaturą fizyczną. Ogranicz dostęp do zaufanych osób. Nie dodawaj klawiatury do asystentów głosowych ani automatyzacji bez potrzeby.
 - Mostek HTTP i TPI w LAN nie szyfrują transmisji. Kod przechodzi przez HA i sieć lokalną do EVL4. Nie wystawiaj portów.
-- Aplikacja nie zapisuje kodów ani naciśniętych klawiszy w historii, opcjach, diagnostyce ani logach.
+- Aplikacja nie zapisuje kodów ani naciśniętych klawiszy w historii, opcjach, diagnostyce ani logach. Home Assistant zapisuje jednak dane wywołań usług, w tym kod ze standardowej karty alarmu — README integracji opisuje, jak wykluczyć je z bazy.
 - Wysłanie polecenia nie oznacza jego wykonania. Sprawdzaj stan raportowany przez centralę. Brak automatycznych powtórek; po uzbrojeniu lub rozbrojeniu kolejne próby w tym samym mieszkaniu są blokowane na 60 s.
 - Alarm w jednym mieszkaniu blokuje zdalne uzbrajanie tylko tego mieszkania. Linie bez przypisania blokują wszystkie mieszkania. Panika F/A/P blokuje wszystkie mieszkania.
+
+## Praca ciągła i raporty centrali
+
+- Aplikacja uruchamia się razem z systemem (`boot: auto`). Jeśli wcześniej wyłączono uruchamianie przy starcie, włącz je na stronie aplikacji.
+- Po utracie połączenia lub przerwanym logowaniu aplikacja sama ponawia próby (od 10 s do 5 min). Zatrzymuje się tylko po odrzuceniu hasła przez EVL4 lub przy błędnej konfiguracji.
+- Pojedyncza uszkodzona ramka TPI jest pomijana, a aplikacja ponownie pobiera stany linii i partycji. Trzy kolejne powodują nowe połączenie.
+- Alarmy pożar/pomoc/napad (621–626), czujka dymu 2-przewodowa (631/632) i sabotaż modułów (829/830) mają własne encje. Kod pod przymusem (620) jest tylko zdarzeniem, bo centrala nie raportuje jego końca.
+- Użycie PGM (912, 660) i zajętość partycji (673, 680) nie zmieniają stanu uzbrojenia. Zajęta partycja blokuje zdalne uzbrojenie i bypass do następnego raportu jej stanu.
 
 ## Kontrakt mostka dla integracji HA (API v2)
 
@@ -96,7 +107,7 @@ Powtórzony numer linii, partycji lub wyjścia albo nazwa dłuższa niż 40 znak
 
 ## Przykład dashboardu Lovelace
 
-Identyfikatory encji zależą od instalacji — sprawdź je w **Narzędzia deweloperskie → Stany**. Karta klawiatury jest dostarczana przez integrację 3.0.0.
+Identyfikatory encji zależą od instalacji — sprawdź je w **Narzędzia deweloperskie → Stany**. Karta klawiatury jest dostarczana przez integrację 3.1.0.
 
 ```yaml
 views:
@@ -126,4 +137,4 @@ views:
 
 Lokalna baza `/data/dsc/events.db` przechowuje 1000 ostatnich wpisów. Filtr partycji łączy się z kategorią i wyszukiwaniem. Pierwsze 10 s po połączeniu to okno synchronizacji; część raportów stanu trafia do osobnej karty. Lista wykrytych linii i nauczone przypisania linii do partycji są zapisywane w `/data/dsc/detected.json`. Dziennik nie jest pełnym audytem.
 
-Testy offline: `uv run --python 3.13 --no-project python -m unittest discover -s tests -v` oraz `python tests/test_bridge.py` i `python tests/test_disarm.py` z katalogu repozytorium. Testy używają symulatora, nie rzeczywistej centrali.
+Testy offline: `uv run --python 3.13 --no-project python -m unittest discover -s tests -v` z katalogu repozytorium. Testy używają symulatora, nie rzeczywistej centrali.
