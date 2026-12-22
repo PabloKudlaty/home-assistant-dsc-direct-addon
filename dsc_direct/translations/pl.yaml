@@ -31,7 +31,10 @@ configuration:
     description: Pełna klawiatura z klawiszami funkcyjnymi i F/A/P. Każdy z dostępem do klawiatury w HA obsługuje centralę jak klawiaturą fizyczną.
   ha_bypass:
     name: Bypass linii (*1)
-    description: Działa, gdy centrala nie wymaga kodu do bypassu (domyślnie w DSC).
+    description: Jeśli centrala pyta o kod po *1, włącz też opcję bypass_code.
+  bypass_code:
+    name: Bypass wymaga kodu (*1 + kod + linia)
+    description: Włącz tylko, gdy centrala pyta o kod po *1. W przeciwnym razie odczytałaby cyfry kodu jako numery linii.
   ha_chime:
     name: Przełączanie gongu (*4)
   ha_pgm:

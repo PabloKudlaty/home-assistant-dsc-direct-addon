@@ -31,7 +31,10 @@ configuration:
     description: Full keypad including function and F/A/P keys. Anyone with access to the HA keypad can operate the panel like a physical keypad.
   ha_bypass:
     name: Zone bypass (*1)
-    description: Works when the panel does not require a code for bypassing (DSC default).
+    description: If the panel asks for a code after *1, also turn on bypass_code.
+  bypass_code:
+    name: Bypass requires a code (*1 + code + zone)
+    description: Turn on only if the panel asks for a code after *1. Otherwise it would read the code digits as zone numbers.
   ha_chime:
     name: Chime toggle (*4)
   ha_pgm:

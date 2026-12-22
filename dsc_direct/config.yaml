@@ -1,5 +1,5 @@
 name: DSC Direct
-version: '3.1.0'
+version: '3.2.0'
 slug: dsc_direct
 description: Monitor i klawiatura DSC przez lokalną sesję TPI z EVL4
 arch: [amd64, aarch64]
@@ -23,6 +23,7 @@ options:
   ha_disarming: false
   ha_keypad: false
   ha_bypass: false
+  bypass_code: false
   ha_chime: false
   ha_pgm: false
   pgm_outputs: []
@@ -52,6 +53,7 @@ schema:
   ha_disarming: bool
   ha_keypad: bool
   ha_bypass: bool
+  bypass_code: bool?
   ha_chime: bool
   ha_pgm: bool
   pgm_outputs:

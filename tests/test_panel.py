@@ -36,6 +36,7 @@ class Tests(unittest.TestCase):
         m.settings['diagnostics'] = True
         for f in FLAGS:
             m.settings['ha_' + f] = True
+        m.settings['bypass_code'] = False
         m.state.update(
             p={},
             z={},
@@ -259,6 +260,51 @@ class Tests(unittest.TestCase):
         m.ctl('2')['bypass_wait'] = time.monotonic() - 1
         m.observe('500', '071')
         self.assertIn('Brak potwierdzenia', m.ctl('2')['notice'])
+
+    def test_bypass_with_code(self):
+        request = dict(partition='1', zone='5', bypass=True)
+        # Without the option the panel would take the code digits for zone numbers.
+        self.assertEqual(m.bypass(dict(request, pin='0739'))[0], 409)
+        m.settings['bypass_code'] = True
+        self.assertTrue(m.control_snapshot()['bypass_code'])
+        self.assertEqual(m.bypass(dict(request))[0], 409)
+        self.assertEqual(m.bypass(dict(request, pin='073'))[0], 400)
+        self.assertEqual(self.sent(), [])
+
+        self.assertEqual(m.bypass(dict(request, pin='0739'))[0], 202)
+        self.assertEqual(self.sent(), ['0711*10739'])
+        # Nothing may be typed into the middle of the sequence.
+        self.assertEqual(m.keypad(dict(partition='1', keys='1'))[0], 409)
+        self.assertEqual(m.chime(dict(partition='1', enabled=True))[0], 409)
+        self.report('500', '000')
+        self.assertEqual(len(self.sent()), 1)
+        self.report('500', '071')
+        self.report('500', '071')
+        self.assertEqual(self.sent(), ['0711*10739', '071105#'])
+        self.assertEqual(m.keypad(dict(partition='1', keys='1'))[0], 202)
+        self.report('616', '1000000000000000')
+        self.assertIn('potwierdziła', m.ctl('1')['notice'])
+        self.assertNotIn('0739', json.dumps([m.state, list(m.trace), list(m.queue), m.control_snapshot()]))
+
+    def test_bypass_with_six_digit_code(self):
+        m.settings['bypass_code'] = True
+        m.digits = 6
+        self.assertEqual(m.bypass(dict(partition='1', zone='5', bypass=False, pin='012345'))[0], 202)
+        self.report('500', '071')
+        self.assertEqual(self.sent(), ['0711*10123', '07114505#'])
+
+    def test_bypass_code_sequence_stops_on_error(self):
+        m.settings['bypass_code'] = True
+        for code, data in (('502', '010'), ('670', '1')):
+            with self.subTest(code=code):
+                m.channel.sent.clear()
+                self.assertEqual(m.bypass(dict(partition='1', zone='5', bypass=True, pin='0739'))[0], 202)
+                self.report('670', '2')
+                self.assertTrue(m.typing_code())
+                self.report(code, data)
+                self.report('500', '071')
+                self.assertEqual(len(m.channel.sent), 1)
+                self.assertIn('odrzuciła', m.ctl('1')['notice'])
 
     def test_chime(self):
         self.assertEqual(m.chime(dict(partition='1', enabled=True))[0], 202)

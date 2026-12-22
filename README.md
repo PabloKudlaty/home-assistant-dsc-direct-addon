@@ -1,4 +1,4 @@
-# DSC Direct 3.1.0 — mieszkania, klawiatura i sterowanie z Home Assistant
+# DSC Direct 3.2.0 — mieszkania, klawiatura i sterowanie z Home Assistant
 
 Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.1.0** (API mostka v2). Starsza integracja zgłosi niezgodną odpowiedź mostka. Zrób kopię konfiguracji przed aktualizacją. Całe sterowanie jest domyślnie wyłączone; aplikacja bez zmian opcji tylko monitoruje centralę.
 
@@ -11,7 +11,7 @@ Wydanie eksperymentalne. Wymaga integracji DSC Direct **3.1.0** (API mostka v2).
    - `ha_arming` — uzbrajanie: poza domem (033 z kodem), w domu (031) i bez zwłoki wejścia / noc (032). Dla 031/032 centrala żąda kodu (900); aplikacja odpowiada jednorazowo poleceniem 200 w ciągu 10 s, kod nie jest zapisywany.
    - `ha_disarming` — rozbrajanie kodem (040) w czuwaniu i w czasie na wejście.
    - `ha_keypad` — zdalna klawiatura. **Każde kliknięcie** jest od razu wysyłane do centrali poleceniem 071 (partycja + klawisz), w tej samej kolejności co na klawiaturze fizycznej. Dostępne: 0–9, `*`, `#`, klawisze funkcyjne F1–F5 (a–e), strzałki `<` `>` oraz F/A/P (pożar, pomoc, napad). Klawiatura nie ma ograniczeń — umożliwia też menu `*5`, `*6`, `*8`, jeśli znasz odpowiednie kody.
-   - `ha_bypass` — bypass linii (`*1` + numer linii + `#`) dla rozbrojonego mieszkania. Stan bypassu pochodzi z raportu centrali 616. Jeśli centrala wymaga kodu do bypassu, użyj klawiatury.
+   - `ha_bypass` — bypass linii (`*1` + numer linii + `#`) dla rozbrojonego mieszkania. Stan bypassu pochodzi z raportu centrali 616. Jeśli centrala po `*1` pyta o kod, włącz `bypass_code: true`: panel poprosi wtedy o kod administratora i wyśle `*1` + kod + numer linii + `#`. **Nie włączaj tej opcji, jeśli centrala nie pyta o kod** — odczytałaby cyfry kodu jako numery linii. Przełączniki bypassu w HA nie mogą zapytać o kod, więc przy tej opcji użyj panelu, karty klawiatury lub usługi `bypass_zone` z polem `code`.
    - `ha_chime` — gong (`*4`). Stan z raportów 663/664; do pierwszego raportu stan jest nieznany. `*4` tylko przełącza gong, więc przy nieznanym stanie aplikacja po raporcie w razie potrzeby przełączy go jeszcze raz.
    - `ha_pgm` — wyjścia PGM (020, `*7`). Opisz wyjścia w `pgm_outputs` (przykład niżej). Gdy centrala wymaga kodu, podaj go w usłudze integracji.
 5. Zapisz opcje i zrestartuj aplikację. W HA pojawi się osobne urządzenie dla każdego mieszkania z jego czujkami, panelem alarmu, bypassami, gongiem i przyciskami PGM.
@@ -61,7 +61,7 @@ Starsze opcje tekstowe (`labels`, `zone_types`, `zone_partitions`, `arm_partitio
 - TPI raportuje diody tylko dla partycji 1. Przy braku raportu diody Ready, Armed i Trouble odzwierciedlają dostępne dane o stanie partycji i usterkach systemu.
 - Przyciski w nagłówku zmieniają motyw (beż lub CRT) i wyciszają dźwięk klawiszy w przeglądarce, nie syrenę centrali. Przeglądarka zapamiętuje ustawienia, jeśli pozwala na zapis lokalny.
 - Przyciski gongu i wyjść PGM dla wybranego mieszkania.
-- Linie pogrupowane według mieszkań, z przyciskiem Bypass/Cofnij bypass.
+- Linie pogrupowane według mieszkań, z przyciskiem Bypass/Cofnij bypass. Przy `bypass_code: true` przycisk prosi o kod i wymaga HTTPS.
 - Karty i dźwięk klawiszy wyłączysz opcjami `panel_keypad`, `panel_zones`, `panel_accounts`, `panel_events`, `panel_outputs` i `panel_sound`.
 - Karta kont pokazuje konta z opcji `aliases` i ostatnią operację każdego z nich od uruchomienia aplikacji.
 - Jeśli klawisz nie dotrze do centrali, reszta sekwencji jest odrzucana. Naciśnij `#` i wpisz kod od nowa.
@@ -89,9 +89,9 @@ Starsze opcje tekstowe (`labels`, `zone_types`, `zone_partitions`, `arm_partitio
 
 - `partitions` — dla każdej opisanej partycji: `name`, `state` (tekst), `status` (`disarmed`, `arming`, `pending`, `armed_away`, `armed_home`, `armed_night`, `triggered` lub `null`), `fresh`, `ready`, `alarm`, `trouble`, `arm_token`/`arm_reason`, `disarm_token`/`disarm_reason`, `chime` (`true`/`false`/`null`), `notice`;
 - `features` — włączone funkcje (`arming`, `disarming`, `keypad`, `bypass`, `chime`, `pgm`);
-- `digits`, `zone_partitions` (linia → partycja), `bypassed` (lista linii lub `null`, gdy centrala jeszcze nie raportowała), `pgm_outputs`, `keypad_leds`.
+- `digits`, `zone_partitions` (linia → partycja), `bypassed` (lista linii lub `null`, gdy centrala jeszcze nie raportowała), `bypass_code` (czy bypass wymaga kodu), `pgm_outputs`, `keypad_leds`.
 
-Polecenia `POST` (JSON, maks. 256 B, bearer): `/arm` `{partition, token, pin, mode: away|home|night}`, `/disarm` `{partition, token, pin}`, `/keypad` `{partition, keys}` (1–6 klawiszy), `/bypass` `{partition, zone, bypass}`, `/chime` `{partition, enabled}`, `/pgm` `{partition, output, pin?}`. Wyłączona funkcja zwraca 403, odmowa 409, błąd formatu 400, przyjęcie 202, brak zmiany 200.
+Polecenia `POST` (JSON, maks. 256 B, bearer): `/arm` `{partition, token, pin, mode: away|home|night}`, `/disarm` `{partition, token, pin}`, `/keypad` `{partition, keys}` (1–6 klawiszy), `/bypass` `{partition, zone, bypass, pin?}`, `/chime` `{partition, enabled}`, `/pgm` `{partition, output, pin?}`. Wyłączona funkcja zwraca 403, odmowa 409, błąd formatu 400, przyjęcie 202, brak zmiany 200.
 
 `live` oznacza aktywną sesję TPI; `data_fresh` — ramkę z ostatnich 30 s. `events_gap: true` sygnalizuje utratę ciągłości kursora. `GET /diagnostics` zwraca eksport bez PIN-ów, haseł, klucza i adresu EVL4.
 

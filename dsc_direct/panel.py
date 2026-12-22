@@ -15,7 +15,7 @@ from pathlib import Path
 
 SUPERVISOR = '172.30.32.2'
 API_VERSION = 2
-ADDON_VERSION = '3.1.0'
+ADDON_VERSION = '3.2.0'
 DATA_FRESH_SECONDS = 30
 # Consecutive damaged frames after which the TPI session is reopened instead of only resynchronised.
 BAD_FRAME_LIMIT = 3
@@ -368,6 +368,7 @@ def ctl(p):
             chime_want=None,
             bypass_wait=0.0,
             bypass_target=None,
+            bypass_keys=[],
             pgm_block=0.0,
         )
     return c
@@ -384,6 +385,16 @@ def renew_all():
 
 def feature(name):
     return settings.get('ha_' + name) is True
+
+
+def bypass_needs_code():
+    return settings.get('bypass_code') is True
+
+
+def typing_code():
+    """A bypass sequence with a code is still being typed; other keys would end up inside it."""
+    now = time.monotonic()
+    return any(x['bypass_keys'] and now < x['bypass_wait'] for x in controls.values())
 
 
 def features():
@@ -597,6 +608,8 @@ def keypad(req):
             return 400, 'Niedozwolony klawisz.'
         if not session_live():
             return 409, 'Brak sesji TPI.'
+        if typing_code():
+            return 409, 'Trwa wpisywanie kodu bypassu. Spróbuj za chwilę.'
         try:
             transmit('071' + p + keys)
         except OSError:
@@ -610,9 +623,14 @@ def bypass(req):
     with lock:
         if not feature('bypass'):
             return 403, 'Bypass zdalny jest wyłączony w opcjach DSC Direct.'
-        if not isinstance(req, dict) or set(req) != {'partition', 'zone', 'bypass'}:
+        if not isinstance(req, dict) or not {'partition', 'zone', 'bypass'} <= set(req) <= {
+            'partition',
+            'zone',
+            'bypass',
+            'pin',
+        }:
             return 400, 'Format'
-        p, zone, want = req['partition'], req['zone'], req['bypass']
+        p, zone, want, pin = req['partition'], req['zone'], req['bypass'], req.pop('pin', None)
         if not described(p):
             return 409, 'Partycja nie jest opisana w opcji partitions.'
         if (
@@ -634,12 +652,28 @@ def bypass(req):
         now = time.monotonic()
         if now < c['bypass_wait']:
             return 409, 'Poprzednia zmiana bypassu czeka na potwierdzenie.'
+        if typing_code():
+            return 409, 'Trwa wpisywanie kodu bypassu. Spróbuj za chwilę.'
         if state['bypass_known'] and (zone in state['bypassed']) == want:
             return 200, 'Bez zmian.'
+        if bypass_needs_code():
+            if pin is None:
+                return 409, 'Centrala wymaga kodu do bypassu. Podaj kod DSC.'
+            if not valid_pin(pin):
+                return 400, 'Sprawdź długość kodu.'
+        elif pin is not None:
+            # Without the code prompt the panel would read these digits as zone numbers.
+            return 409, 'Kod do bypassu jest wyłączony w opcjach DSC Direct (bypass_code).'
+        keys = '*1' + (pin or '') + zone.zfill(2) + '#'
+        # 071 takes up to 6 keys; the rest follows once EVL4 acknowledges the previous part.
+        chunks = [keys[i : i + 6] for i in range(0, len(keys), 6)]
         try:
-            transmit('071' + p + '*1' + zone.zfill(2) + '#')
+            transmit('071' + p + chunks.pop(0))
         except OSError:
             return 503, 'Nie wysłano. Sprawdź połączenie z EVL4.'
+        finally:
+            pin = keys = None
+        c['bypass_keys'] = chunks
         c['bypass_wait'] = now + 10
         c['bypass_target'] = (zone, want)
         c['notice'] = (
@@ -666,6 +700,8 @@ def chime(req):
             return 409, 'Partycja nie jest opisana w opcji partitions.'
         if not session_live():
             return 409, 'Brak sesji TPI.'
+        if typing_code():
+            return 409, 'Trwa wpisywanie kodu bypassu. Spróbuj za chwilę.'
         c = ctl(p)
         now = time.monotonic()
         if c['chime'] is req['enabled']:
@@ -752,33 +788,43 @@ def check_disarm(c='', d=''):
         event('System', x['notice'], partition=int(p))
 
 
-def check_bypass(c=''):
+def check_bypass(c='', d=''):
     now = time.monotonic()
     for p, x in controls.items():
         if not x['bypass_wait']:
             continue
         zone, want = x['bypass_target']
-        if c == '616':
+        if c == '616' and not x['bypass_keys']:
             ok = (zone in state['bypassed']) == want
             msg = (
-                (
-                    'Centrala potwierdziła '
-                    if ok
-                    else 'Centrala nie zmieniła stanu — może wymagać kodu. Użyj klawiatury: '
-                )
+                ('Centrala potwierdziła ' if ok else 'Centrala nie zmieniła stanu — sprawdź kod i opcję bypass_code: ')
                 + ('bypass' if want else 'cofnięcie bypassu')
                 + ' L'
                 + zone.zfill(2)
                 + '.'
             )
+        elif c in ('501', '502') or (c in ('658', '670', '671') and d[:1] in ('', p)):
+            msg = 'Centrala odrzuciła bypass L' + zone.zfill(2) + ' (' + other[c] + '). Sprawdź klawiaturę.'
         elif now >= x['bypass_wait'] or not state['live']:
             msg = 'Brak potwierdzenia bypassu L' + zone.zfill(2) + '. Sprawdź klawiaturę.'
         else:
             continue
         x['bypass_wait'] = 0
         x['bypass_target'] = None
+        x['bypass_keys'] = []
         x['notice'] = 'P' + p + ' · ' + msg
         event('System', x['notice'], partition=int(p))
+
+
+def continue_bypass():
+    for p, x in controls.items():
+        if x['bypass_keys']:
+            try:
+                transmit('071' + p + x['bypass_keys'].pop(0))
+            except OSError:
+                # An incomplete sequence is never resumed; check_bypass reports the missing confirmation.
+                x['bypass_keys'] = []
+            return
 
 
 def check_chime(p):
@@ -788,7 +834,7 @@ def check_chime(p):
         return
     want, expires = x['chime_want']
     x['chime_want'] = None
-    if x['chime'] is want or time.monotonic() > expires:
+    if x['chime'] is want or time.monotonic() > expires or typing_code():
         return
     try:
         transmit('071' + p + '*4')
@@ -814,7 +860,9 @@ def observe(c, d):
     if c in parts and d[:1] in partition_names:
         renew(d[:1])
     check_disarm(c, d)
-    check_bypass(c)
+    check_bypass(c, d)
+    if c == '500' and d == '071':
+        continue_bypass()
     if c in ('663', '664'):
         check_chime(d)
     for p, x in controls.items():
@@ -1063,6 +1111,7 @@ def control_snapshot():
         digits=digits,
         zone_partitions=zone_partitions(),
         bypassed=list(state['bypassed']) if state['bypass_known'] else None,
+        bypass_code=bypass_needs_code(),
         pgm_outputs=dict(pgm_outputs),
         keypad_leds=led_info(),
     )

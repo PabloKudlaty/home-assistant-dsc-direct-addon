@@ -1,3 +1,10 @@
+# 3.2.0
+
+- Bypass z kodem: nowa opcja `bypass_code` dla central, które po `*1` pytają o kod. Panel prosi o kod administratora i wysyła `*1` + kod + numer linii + `#`. Domyślnie wyłączona — włącz ją tylko, gdy centrala rzeczywiście pyta o kod.
+- Odrzucony kod lub błąd TPI przerywa bypass i jest pokazywany od razu, bez czekania 10 s.
+- Komunikaty o wyniku poleceń są widoczne także po wyłączeniu karty klawiatury (`panel_keypad`).
+- Przełączniki bypassu w HA i pole `code` usługi `bypass_zone` obsługuje integracja 3.2.0.
+
 # 3.1.0
 
 **Ważne poprawki bezpieczeństwa:**

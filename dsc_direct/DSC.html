@@ -59,6 +59,8 @@ body.crt .lcd{background:linear-gradient(#1b2a18,#142012);color:#b6ff9e;text-sha
 .lever{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:none;background:none;padding:2px}.lever i{width:16px;height:28px;border-radius:4px;background:linear-gradient(#d0d0d0,#8a8a8a);position:relative;box-shadow:inset 0 1px 2px #0006}.lever i::after{content:"";position:absolute;left:3px;right:3px;top:3px;height:10px;border-radius:2px;background:#555}.lever.on i::after{top:auto;bottom:3px;background:var(--accent)}
 .levers{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}
 .sub{margin:12px 0 6px;font:11px var(--mono);letter-spacing:2px;color:var(--muted);text-transform:uppercase}
+dialog{border:1px solid #0003;border-radius:10px;background:var(--plastic);color:var(--ink);padding:18px 20px;width:min(340px,92vw)}dialog::backdrop{background:#0008}
+dialog h3{font-size:16px;margin-bottom:6px}#code{width:100%;margin:12px 0 6px;padding:9px;border:1px solid #0003;border-radius:5px;background:var(--paper);font:20px var(--mono);letter-spacing:6px}
 /* printout */
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.tools input{flex:1;min-width:140px}.tools input,.tools select,.tabbtn,.knob2{border:1px solid #0003;border-radius:5px;padding:6px 9px;background:var(--paper);font-size:13px}
 .tabbtn[aria-pressed=true]{outline:2px solid var(--accent)}
@@ -86,7 +88,7 @@ footer.note{font-size:12px;color:var(--muted);margin:18px 0}
 <div class="kp" id="pad"><div class="kp-body"><div class="kp-bezel"><div class="lcd" id="lcd" aria-live="polite"></div></div><div class="leds"><span class="led g" id="ledReady"><i></i>Ready</span><span class="led r" id="ledArmed"><i></i>Armed</span><span class="led y" id="ledTrouble"><i></i>Trouble</span></div>
 <div class="kp-face"><div class="digits" id="keys" role="group" aria-label="Klawiatura"></div><div class="fn" id="fkeys" role="group" aria-label="Klawisze funkcyjne"></div><div class="ovals" id="ovals"></div></div></div>
 <div class="cover"><ol id="coverZones"></ol><footer><span>🔥 ⚠ 🛡</span><b>DSC</b><span>DIRECT · TEST SYSTEM WEEKLY</span></footer></div></div>
-<div class="kp-msg"><p id="reason" class="warn"></p><p id="note" role="status"></p><p class="muted">Każde kliknięcie trafia od razu do centrali jak z klawiatury fizycznej: kod = rozbrojenie, <b>*1</b> bypass, <b>*4</b> gong, <b>*7</b> wyjścia. Pożar/Pomoc/Napad przytrzymaj 2 s.</p><p id="detail" class="warn"></p><p id="disk" class="bad"></p></div>
+<div class="kp-msg"><p id="reason" class="warn"></p><p id="note" role="status"></p><p class="muted" id="hint">Każde kliknięcie trafia od razu do centrali jak z klawiatury fizycznej: kod = rozbrojenie, <b>*1</b> bypass (jeśli centrala pyta: kod, potem linia), <b>*4</b> gong, <b>*7</b> wyjścia. Pożar/Pomoc/Napad przytrzymaj 2 s.</p><p id="detail" class="warn"></p><p id="disk" class="bad"></p></div>
 </section>
 <div class="side"><div class="summary" id="zonesBar"><span id="zonesTitle"></span><select id="view" aria-label="Widok linii" class="knob"><option>Wszystkie linie</option><option>Tylko aktywne</option></select></div><div class="bad" role="alert" id="alerts"></div><div id="apartments"></div>
 <section class="panel" id="eventsCard"><h3><span>Wydruk zdarzeń <span id="total"></span></span><span><button class="knob" id="csv">CSV ↓</button> <button class="knob" id="exportDiag" hidden></button></span></h3>
@@ -95,6 +97,7 @@ footer.note{font-size:12px;color:var(--muted);margin:18px 0}
 <div class="printout" id="log"></div></section>
 <section class="panel" id="accountsCard"><h3>Konta DSC i ostatnie operacje</h3><div class="acts" id="users"></div><p class="muted" style="margin-top:6px">Numer wskazuje użyte konto, nie potwierdza tożsamości osoby.</p></section></div></div>
 <footer class="note"><div id="bridge"></div>Ustawienia połączenia, mieszkań i funkcji: Aplikacje → DSC Direct → Konfiguracja. • Czas z przesunięciem UTC • Do 1000 wpisów lokalnie. Brak wpisu nie potwierdza braku alarmu.</footer></main>
+<dialog id="codeDialog" aria-labelledby="codeTitle"><h3 id="codeTitle"></h3><p class="muted">Kod administratora DSC. Nie jest zapisywany.</p><input id="code" type="password" inputmode="numeric" autocomplete="off" aria-label="Kod administratora DSC"><p id="codeError" class="bad" role="alert"></p><div class="levers"><button class="knob" id="codeOk">Wyślij</button><button class="knob" id="codeCancel">Anuluj</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),english=navigator.language.toLowerCase().startsWith('en'),local=['https:','http:'].includes(location.protocol);
 const zoneTypeNames=english?{door:'Door',motion:'Motion',smoke:'Smoke',glass_break:'Glass break',water:'Water',other:'Other'}:{door:'drzwi',motion:'ruch',smoke:'dym',glass_break:'zbicie szyby',water:'zalanie',other:'inne'};
@@ -184,12 +187,30 @@ function leds(){let i=info(),l=sel==='1'?s.keypad_leds||{}:{},fresh=demo||s.data
  for(let key of Object.keys(extraLeds)){$(key).hidden=!fresh||!l[key];set(key,l[key]==='on',l[key]==='flash')}
  if(Object.keys(l).length){set('ledReady',l.ready==='on',l.ready==='flash');set('ledArmed',l.armed==='on',l.armed==='flash');set('ledTrouble',l.trouble==='on',l.trouble==='flash')}
  else{set('ledReady',!!i.ready);set('ledArmed',/^armed|arming|pending/.test(i.status||''),i.status==='triggered');set('ledTrouble',!!i.trouble)}}
-async function action(path,body){if(demo)return;let r=await post(path,body);result=r.message||(r.status===202?'Wysłano.':'Nie wykonano.');beep();controls();refresh();setTimeout(()=>{result='';controls()},12000)}
+async function action(path,body){if(demo)return;let r=await post(path,body);result=r.message||(r.status===202?'Wysłano.':'Nie wykonano.');beep();controls();refresh();setTimeout(()=>{result='';controls()},r.status===202?2500:12000)}
+/* code prompt for bypass; lives outside the cards, which are redrawn on every state change */
+const codeDialog=$('codeDialog');let codeDone=()=>{};
+function askCode(title){return new Promise(resolve=>{
+ $('codeTitle').textContent=title;$('code').value='';$('code').maxLength=s.digits||6;$('codeError').textContent='';
+ codeDone=pin=>{codeDone=()=>{};$('code').value='';resolve(pin)};
+ codeDialog.showModal();$('code').focus()})}
+function submitCode(){let pin=$('code').value;if(!/^[0-9]+$/.test(pin)||pin.length!==s.digits){$('codeError').textContent='Wymagana liczba cyfr: '+(s.digits||'ustaw pin_length')+'.';return}codeDone(pin);codeDialog.close()}
+$('codeOk').onclick=submitCode;$('codeCancel').onclick=()=>codeDialog.close();codeDialog.onclose=()=>codeDone(null);
+$('code').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitCode()}});
+async function bypass(partition,zone,on){
+ let body={partition,zone,bypass:on};
+ if(s.bypass_code&&!demo){
+  if(!secure()){result='Aby podać kod, otwórz Home Assistant przez HTTPS.';controls();setTimeout(()=>{result='';controls()},8000);return}
+  let pin=await askCode((on?'Bypass':'Cofnij bypass')+' · L'+zone.padStart(2,'0')+' '+(s.labels?.[zone]||''));
+  if(pin===null)return;body.pin=pin
+ }
+ return action('bypass',body)
+}
 function stateClass(i){return i.status==='triggered'?'st-arm':/^armed|arming|pending/.test(i.status||'')?'st-arm':i.ready?'st-ok':'st-warn'}
 function controls(){
  if(!(sel in (s.partitions||{}))){cancelHold();typed=0;sel=Object.keys(s.partitions||{})[0]||''}
  $('target').textContent=sel?'Klawiatura · '+info().name+' · P'+sel:'Brak opisanych mieszkań';
- $('keypadCard').hidden=!ui('keypad');$('layout').classList.toggle('single',!ui('keypad'));$('zonesBar').hidden=!ui('zones');$('eventsCard').hidden=!ui('events');$('accountsCard').hidden=!ui('accounts');$('sound').hidden=!ui('sound');
+ for(let id of ['target','pad','reason','hint'])$(id).hidden=!ui('keypad');$('layout').classList.toggle('single',!ui('keypad'));$('zonesBar').hidden=!ui('zones');$('eventsCard').hidden=!ui('events');$('accountsCard').hidden=!ui('accounts');$('sound').hidden=!ui('sound');
  let i=info(),why=keypadBlock();for(let b of document.querySelectorAll('#pad button'))b.disabled=!!why;$('reason').textContent=why;$('note').textContent=demo?'DEMO — klawisze nie są wysyłane.':result||i.notice||'';
  lcd();leds();
  const typeWarning=s.zone_types_invalid?(english?'Invalid zone_types option; manual types ignored.':'Opcja zone_types jest niepoprawna; typy pominięto.'):'';$('detail').textContent=[s.live?s.detail||'':'',typeWarning].filter(Boolean).join(' · ');$('disk').textContent=s.storage||'';
@@ -223,7 +244,7 @@ function journal(){tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(tab=
  if(!rows.length)add(l,'p','Brak pasujących zdarzeń.')}
 function zoneChip(list,i,v,zp){let critical=[v.alarm&&'ALARM',v.tamper&&'Sabotaż',v.fault&&'Usterka'].filter(Boolean),byp=(s.bypassed||[]).includes(i);if($('view').selectedIndex&&!critical.length&&!v.open&&!byp)return;
  let c=add(list,'div','','chip');add(c,'span','','dot '+(critical.length?'b':v.open?'w':byp?'x':v.open===false?'':'u'));let n=add(c,'span');add(n,'b','L'+i.padStart(2,'0')+' ');n.append(s.labels?.[i]||'Linia '+i);
- if(s.features?.bypass&&zp&&(s.partitions||{})[zp]){let b=add(c,'button','','lever'+(byp?' on':''));add(b,'i');b.append(byp?'Cofnij bypass':'Bypass');b.title='Bypass możliwy przy rozbrojonym mieszkaniu';b.disabled=!s.data_fresh||s.partitions[zp].status!=='disarmed';b.onclick=()=>action('bypass',{partition:zp,zone:i,bypass:!byp})}else add(c,'span');
+ if(s.features?.bypass&&zp&&(s.partitions||{})[zp]){let b=add(c,'button','','lever'+(byp?' on':''));add(b,'i');b.append(byp?'Cofnij bypass':'Bypass');b.title='Bypass możliwy przy rozbrojonym mieszkaniu';b.disabled=!s.data_fresh||s.partitions[zp].status!=='disarmed';b.onclick=()=>bypass(zp,i,!byp)}else add(c,'span');
  let kind=s.zone_types?.[i];add(c,'small',[kind&&zoneTypeNames[kind],...critical,byp&&'bypass',v.open?'naruszona':v.open===false?'w normie':'stan nieznany'].filter(Boolean).join(' · '))}
 function draw(){controls();$('version').textContent=[s.addon_version,'EVL4'].filter(Boolean).join(' · ');$('bridge').textContent=s.bridge_host?'Host mostka encji: '+s.bridge_host:'';
  let u=$('users');u.replaceChildren();for(let {number,name,last} of s.accounts||[])add(u,'div',(name||'Konto')+' (nr '+number+') · '+(last?(last.action==='arm'?'Uzbrojenie':'Rozbrojenie')+' · '+((s.partitions||{})[last.partition]?.name||'P'+last.partition)+' · '+last.time:'brak operacji od uruchomienia aplikacji'));if(!u.children.length)u.textContent='Brak kont. Nazwij je w opcji aliases lub poczekaj na raport centrali.';
@@ -238,8 +259,8 @@ function draw(){controls();$('version').textContent=[s.addon_version,'EVL4'].fil
  journal()}
 async function api(path){const r=await fetch('./'+path,{headers:{'X-Panel':'1'},signal:AbortSignal.timeout(3500)});if(!r.ok)throw Error();return r.json()}
 async function refresh(){if(demo||waiting)return;waiting=true;let v=version;try{let x=await api('state');if(v===version&&JSON.stringify(x)!==JSON.stringify(s)){s=x;draw()}}catch{if(v===version){s={status:'Brak kontaktu z aplikacją. Otwórz ją ponownie w HA.',ui:s.ui,addon_version:s.addon_version};draw()}}finally{waiting=false}}
-function setDemo(on){cancelHold();result='';typed=0;tab=0;$('partitionFilter').value='';version++;demo=on;s=on?example:{};$('demo').textContent=on?'Wróć do panelu':'Demo';draw();refresh()}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHold();typed=0;lcd()}});
+function setDemo(on){codeDialog.close();cancelHold();result='';typed=0;tab=0;$('partitionFilter').value='';version++;demo=on;s=on?example:{};$('demo').textContent=on?'Wróć do panelu':'Demo';draw();refresh()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){codeDialog.close();cancelHold();typed=0;lcd()}});
 $('demo').hidden=!local;$('demo').onclick=()=>setDemo(!demo);
 $('exportDiag').onclick=async()=>{try{let data=await api('diagnostics'),a=document.createElement('a');a.download='DSC-diagnostics.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);result='Pobrano diagnostykę.'}catch{result='Nie udało się pobrać diagnostyki.'}controls()};
 $('q').oninput=journal;$('group').onchange=journal;$('partitionFilter').onchange=journal;$('view').onchange=draw;
